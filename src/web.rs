@@ -112,7 +112,7 @@ pub async fn healthz(State(app): State<Arc<App>>) -> Response {
 fn session_ctx(app: Arc<App>, headers: &HeaderMap, q: &HashMap<String, String>) -> Ctx {
     let h = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).map(|s| s.trim().to_string()).unwrap_or_default();
     let mut token = h("x-session-token");
-    let mut user = h("x-session-user");
+    let mut user = crate::util::percent_decode(&h("x-session-user"));
     if token.is_empty() {
         token = q.get("token").map(|s| s.trim().to_string()).unwrap_or_default();
     }

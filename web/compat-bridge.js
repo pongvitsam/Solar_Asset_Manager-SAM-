@@ -14,7 +14,7 @@
     try {
       if (window.currentUser && window.currentUser.token) {
         h['X-Session-Token'] = String(window.currentUser.token);
-        h['X-Session-User'] = String(window.currentUser.username || '');
+        h['X-Session-User'] = encodeURIComponent(String(window.currentUser.username || ''));
       }
     } catch (e) {}
     return h;

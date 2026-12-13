@@ -127,3 +127,38 @@ pub fn ok_status() -> Value { serde_json::json!({"status":"success"}) }
 pub fn arg_str(args: &[Value], i: usize) -> String { args.get(i).map(to_string).unwrap_or_default() }
 pub fn arg_val(args: &[Value], i: usize) -> Value { args.get(i).cloned().unwrap_or(Value::Null) }
 pub fn arg_map(args: &[Value], i: usize) -> JMap { match args.get(i) { Some(Value::Object(m)) => m.clone(), _ => JMap::new() } }
+
+/// Decode %XX sequences (UTF-8). The browser sends the user name percent-encoded in the
+/// `X-Session-User` header because HTTP headers cannot carry non-Latin-1 text (e.g. Thai names).
+/// Invalid sequences are kept as-is, so plain ASCII names pass through unchanged.
+pub fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out: Vec<u8> = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let (Some(h), Some(l)) = ((b[i + 1] as char).to_digit(16), (b[i + 2] as char).to_digit(16)) {
+                out.push((h * 16 + l) as u8);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
+#[cfg(test)]
+mod percent_decode_tests {
+    use super::percent_decode;
+    #[test]
+    fn decodes_thai_and_passes_ascii() {
+        assert_eq!(percent_decode("admin"), "admin");
+        assert_eq!(percent_decode("%E0%B8%AA%E0%B8%A1%E0%B8%8A%E0%B8%B2%E0%B8%A2"), "สมชาย");
+        assert_eq!(percent_decode("a%2541"), "a%41");
+        assert_eq!(percent_decode("100%"), "100%");
+        assert_eq!(percent_decode("x%zz"), "x%zz");
+        assert_eq!(percent_decode("a%41"), "aA");
+    }
+}

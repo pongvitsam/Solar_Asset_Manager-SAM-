@@ -3909,7 +3909,7 @@ window.handleEditProject = async function(e) {
             method: 'POST',
             headers: {
               'X-Session-Token': (window.currentUser && window.currentUser.token) || '',
-              'X-Session-User': (window.currentUser && window.currentUser.username) || ''
+              'X-Session-User': encodeURIComponent((window.currentUser && window.currentUser.username) || '')
             },
             body: fd
           })
@@ -4732,7 +4732,7 @@ window.processBulkExcel = function() {
             method: 'POST',
             headers: {
               'X-Session-Token': (window.currentUser && window.currentUser.token) || '',
-              'X-Session-User': (window.currentUser && window.currentUser.username) || ''
+              'X-Session-User': encodeURIComponent((window.currentUser && window.currentUser.username) || '')
             },
             body: fd
           })
