@@ -43,6 +43,7 @@ fn render_index() -> String {
         .replace("<?!= include('JS'); ?>", &format!("<script>\n{}\n</script>\n{}\n{}", asset("compat-bridge.js", BRIDGE), js, extras))
         .replace("<?!= include('JS2'); ?>", "")
         .replace("<?!= include('PortableExtras'); ?>", "")
+        .replace("{{APP_VERSION}}", crate::config::APP_VERSION)
 }
 
 fn text(ct: &'static str, cache: &'static str, body: String) -> Response {

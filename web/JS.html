@@ -1829,7 +1829,7 @@ document.addEventListener("DOMContentLoaded", function() {
     };
 
     // เปลี่ยน version UI ที่เดียว — ใช้ทั้งป้าย modal และข้อความใต้กล่องแผนก
-    window.APP_UI_BUILD = '2026-09-15';
+    window.APP_UI_BUILD = 'v{{APP_VERSION}}';
 
     window.getUiBuildLabel = function() {
       var v = String(window.APP_UI_BUILD || '').trim();
