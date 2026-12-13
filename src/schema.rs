@@ -426,7 +426,7 @@ pub fn migrate_schema(conn: &Connection) -> R<()> {
         ("smtpTls", "true"),
         ("notifyWeeklyWeekday", "1"),
         ("notifyWeeklyHour", "8"),
-        ("appBaseUrl", "http://localhost:9081"),
+        ("appBaseUrl", "http://localhost:8092"),
     ] {
         let _ = conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES(?,?)", params![k, v]);
     }

@@ -154,6 +154,7 @@ pub async fn serve(app: Arc<state::App>, shutdown: impl std::future::Future<Outp
         .route("/backup/download", get(backup::download))
         .layer(DefaultBodyLimit::max(512 << 20))
         .layer(axum::middleware::from_fn(web::middleware))
+        .layer(tower_http::compression::CompressionLayer::new())
         .with_state(app.clone());
 
     let addr = format!("{}:{}", app.cfg.bind_addr, app.cfg.port);

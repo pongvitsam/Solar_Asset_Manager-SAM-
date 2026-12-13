@@ -13,5 +13,5 @@ pub fn open_pool(path: &Path) -> anyhow::Result<DbPool> {
              PRAGMA cache_size=-64000; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000;",
         )
     });
-    Ok(Pool::builder().max_size(8).build(mgr)?)
+    Ok(Pool::builder().max_size(32).connection_timeout(std::time::Duration::from_secs(20)).build(mgr)?)
 }

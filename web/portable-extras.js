@@ -504,6 +504,47 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', window.ensurePortableChrome);
   else window.ensurePortableChrome();
 
+  // ---- Multi-device live sync (SAM 2.0): refresh when another device changed data ----
+  (function () {
+    var last = null, busy = false, origFetch = window.fetch;
+    if (typeof origFetch !== 'function') return;
+    window.fetch = function (input) {
+      var p = origFetch.apply(this, arguments);
+      try {
+        if (typeof input === 'string' && input.indexOf('/rpc') === 0) {
+          p.then(function (r) { var v = r.headers.get('X-Data-Version'); if (v) last = v; }, function () {});
+        }
+      } catch (e) {}
+      return p;
+    };
+    function userIsBusy() {
+      if (window.Swal && Swal.isVisible && Swal.isVisible()) return true;
+      if (document.querySelector('[id$="Modal"]:not(.hidden):not([style*="display: none"])')) return true;
+      var a = document.activeElement;
+      return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox');
+    }
+    function poll() {
+      if (document.hidden || busy || typeof window.fetchData !== 'function') return;
+      origFetch('/rpc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ method: 'getDataVersion', args: [] }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) {
+          var v = j && j.result && String(j.result.version);
+          if (!v) return;
+          if (last === null) { last = v; return; }
+          if (v === last || userIsBusy()) return;
+          busy = true;
+          window.fetchData(function () {
+            last = v; busy = false;
+            if (typeof window.refreshAll === 'function') { try { window.refreshAll(); } catch (e) {} }
+            if (window.Swal) Swal.fire({ toast: true, position: 'bottom-end', icon: 'info', title: 'อัปเดตข้อมูลจากอุปกรณ์อื่นแล้ว', showConfirmButton: false, timer: 2500 });
+          });
+          setTimeout(function () { busy = false; }, 15000);
+        }).catch(function () {});
+    }
+    setInterval(poll, 8000);
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+  })();
+
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(function () {});
   }

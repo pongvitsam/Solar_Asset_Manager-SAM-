@@ -200,6 +200,9 @@ pub fn authenticate_user(ctx: &Ctx, username: &str, password: &str) -> R<Value> 
     if username.len() > 100 || password.len() > 200 {
         return Ok(denied("ข้อมูลที่กรอกยาวเกินกำหนด"));
     }
+    if login_locked(username.trim()) {
+        return Ok(denied("พยายามเข้าสู่ระบบผิดหลายครั้ง กรุณารอ 5 นาทีแล้วลองใหม่"));
+    }
     let conn = ctx.db()?;
     let row = conn
         .query_row(
@@ -217,11 +220,12 @@ pub fn authenticate_user(ctx: &Ctx, username: &str, password: &str) -> R<Value> 
             },
         )
         .optional()?;
-    let bad = || Ok(denied("ชื่อผู้ใช้งาน หรือรหัสผ่านไม่ถูกต้อง"));
+    let bad = || { login_failed(username.trim()); Ok(denied("ชื่อผู้ใช้งาน หรือรหัสผ่านไม่ถูกต้อง")) };
     let Some((u, p, role, depts, mut dept_ids, st)) = row else { return bad() };
     if !verify_password(&p, password) {
         return bad();
     }
+    login_ok(username.trim());
     if !is_bcrypt_hash(&p) {
         if let Ok(hp) = hash_password(password) {
             match vault_secret(&conn) {
@@ -312,4 +316,29 @@ pub fn invalidate_user_session(ctx: &Ctx, token: &str) {
     if let Ok(conn) = ctx.db() {
         let _ = conn.execute("DELETE FROM user_sessions WHERE token=?", params![token]);
     }
+}
+
+// ---- brute-force guard (new in SAM 2.0): 10 failed logins per username => locked 5 minutes ----
+static FAILS: std::sync::Mutex<Option<std::collections::HashMap<String, (u32, i64)>>> = std::sync::Mutex::new(None);
+const MAX_FAILS: u32 = 10;
+const LOCK_MS: i64 = 5 * 60 * 1000;
+
+fn login_locked(user: &str) -> bool {
+    let mut g = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    let m = g.get_or_insert_with(Default::default);
+    match m.get(&user.to_lowercase()) {
+        Some((n, t)) if *n >= MAX_FAILS && now_ms() - *t < LOCK_MS => true,
+        Some((n, t)) if *n >= MAX_FAILS && now_ms() - *t >= LOCK_MS => { m.remove(&user.to_lowercase()); false }
+        _ => false,
+    }
+}
+fn login_failed(user: &str) {
+    let mut g = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    let e = g.get_or_insert_with(Default::default).entry(user.to_lowercase()).or_insert((0, 0));
+    e.0 += 1;
+    e.1 = now_ms();
+}
+fn login_ok(user: &str) {
+    let mut g = FAILS.lock().unwrap_or_else(|e| e.into_inner());
+    g.get_or_insert_with(Default::default).remove(&user.to_lowercase());
 }

@@ -1357,6 +1357,18 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
     let run = || -> Res {
         let conn = ctx.db()?;
         let root = app_root(&ctx.app);
+        // Hardening vs the Go version: data-changing file RPCs now require a valid session token
+        // (Go only checked role/department of the claimed username).
+        let user_idx = match method {
+            "renameProjectFile" | "createCustomFolder" => Some(2),
+            "deleteProjectFile" | "moveProjectFile" | "deleteCustomFolder" => Some(1),
+            _ => None,
+        };
+        if let Some(i) = user_idx {
+            if let Some(d) = auth::require_valid_session(ctx, &conn, &arg_str(args, i))? {
+                return Ok(d);
+            }
+        }
         match method {
             "listProjectFiles" => list_project_files(&conn, &arg_map(args, 0), &arg_str(args, 1)),
             "deleteProjectFile" => delete_project_file_at(&conn, &root, &arg_str(args, 0), &arg_str(args, 1)),

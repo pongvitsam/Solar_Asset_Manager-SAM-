@@ -21,7 +21,7 @@ pub fn install(cfg: &Config) -> anyhow::Result<()> {
     if !env_file.exists() {
         std::fs::write(
             &env_file,
-            "# SAM server settings\r\nBIND_ADDR=0.0.0.0\r\nPORT=9081\r\n# Auto-update from GitHub Releases\r\nAUTO_UPDATE=true\r\nUPDATE_REPO=pongvitsam/Solar_Asset_Manager-SAM-\r\n# For a PRIVATE repo: fine-grained token, repository Contents = Read-only\r\n#UPDATE_TOKEN=github_pat_xxxxxxxx\r\n",
+            "# SAM server settings\r\nBIND_ADDR=0.0.0.0\r\nPORT=8092\r\n# Auto-update from GitHub Releases\r\nAUTO_UPDATE=true\r\nUPDATE_REPO=pongvitsam/Solar_Asset_Manager-SAM-\r\n# For a PRIVATE repo: fine-grained token, repository Contents = Read-only\r\n#UPDATE_TOKEN=github_pat_xxxxxxxx\r\n",
         )?;
         println!("สร้าง {} แล้ว", env_file.display());
     }

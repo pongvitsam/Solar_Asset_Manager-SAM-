@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 
 pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Res {
     match method {
+        "getDataVersion" => return Ok(json!({"status":"success","version":crate::state::data_version()})),
         "authenticateUser" => return crate::auth::authenticate_user(ctx, &arg_str(args, 0), &arg_str(args, 1)),
         "restoreSession" => return crate::auth::restore_session(ctx, &arg_str(args, 0), &arg_str(args, 1)),
         "invalidateUserSession" => {

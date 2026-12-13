@@ -45,6 +45,6 @@ impl Config {
         let env = |k: &str, d: &str| std::env::var(k).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| d.to_string());
         let data_dir = PathBuf::from(env("DATA_DIR", &root.to_string_lossy()));
         let db_path = std::env::var("DB_PATH").ok().filter(|s| !s.trim().is_empty()).map(PathBuf::from).unwrap_or_else(|| data_dir.join("data.sqlite"));
-        Config { bind_addr: env("BIND_ADDR", "127.0.0.1"), port: env("PORT", "9081"), root, data_dir, db_path }
+        Config { bind_addr: env("BIND_ADDR", "127.0.0.1"), port: env("PORT", "8092"), root, data_dir, db_path }
     }
 }

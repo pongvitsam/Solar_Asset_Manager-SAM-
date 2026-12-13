@@ -134,6 +134,7 @@ pub async fn rpc(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Quer
         Err(_) => return json_resp(json!({"status":"error","error":"invalid json"})),
     };
     let method = req.get("method").and_then(|m| m.as_str()).unwrap_or("").to_string();
+    let method_name = method.clone();
     let args: Vec<Value> = req.get("args").and_then(|a| a.as_array()).cloned().unwrap_or_default();
     let ctx = session_ctx(app, &headers, &q);
     let out = tokio::task::spawn_blocking(move || {
@@ -142,7 +143,11 @@ pub async fn rpc(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Quer
     })
     .await
     .unwrap_or_else(|_| Err(crate::error::AppError("internal server error".into())));
-    json_resp(crate::rpc::response(out))
+    let ok = matches!(&out, Ok(v) if v.get("status").and_then(|s| s.as_str()) != Some("error"));
+    if ok && !crate::state::is_read_only_method(&method_name) { crate::state::bump_data_version(); }
+    let mut resp = json_resp(crate::rpc::response(out));
+    resp.headers_mut().insert("x-data-version", crate::state::data_version().to_string().parse().unwrap());
+    resp
 }
 
 /// Security headers + CORS (Go: withSecurityHeaders / withCORS)
@@ -152,7 +157,10 @@ pub async fn middleware(req: axum::extract::Request, next: axum::middleware::Nex
         cors(r.headers_mut());
         return r;
     }
+    let path = req.uri().path().to_string();
+    let is_post = req.method() == axum::http::Method::POST;
     let mut r = next.run(req).await;
+    if is_post && (path.starts_with("/files/") || path == "/backup/restore") && r.status().is_success() { crate::state::bump_data_version(); }
     let h = r.headers_mut();
     cors(h);
     h.insert("x-content-type-options", "nosniff".parse().unwrap());
