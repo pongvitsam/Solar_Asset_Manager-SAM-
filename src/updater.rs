@@ -51,6 +51,8 @@ pub struct Release {
     pub notes: String,
     pub exe_asset_api_url: String,
     pub sums_asset_api_url: String,
+    pub size: u64,
+    pub published: String,
 }
 
 #[derive(Default, Clone)]
@@ -60,6 +62,28 @@ struct Status {
     latest: String,
     update_available: bool,
     updating: bool,
+    phase: String, // idle | checking | downloading | verifying | installing | restarting | error
+    message: String,
+    percent: u64,
+    done_bytes: u64,
+    total_bytes: u64,
+    target: String,
+}
+fn set_phase(phase: &str, msg: &str) {
+    with_status(|s| {
+        s.phase = phase.to_string();
+        s.message = msg.to_string();
+        if phase != "downloading" {
+            s.done_bytes = 0;
+        }
+    });
+}
+fn set_progress(done: u64, total: u64) {
+    with_status(|s| {
+        s.done_bytes = done;
+        s.total_bytes = total;
+        s.percent = if total > 0 { (done * 100 / total).min(100) } else { 0 };
+    });
 }
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
 fn with_status<T>(f: impl FnOnce(&mut Status) -> T) -> T {
@@ -104,30 +128,83 @@ fn gh_get(url: &str, token: &str, accept: &str) -> Result<ureq::http::Response<u
     })
 }
 
-/// Fetch the latest published (non-draft, non-prerelease) release.
-pub fn fetch_latest(cfg: &UpdateCfg) -> Result<Release, String> {
-    let url = format!("https://api.github.com/repos/{}/releases/latest", cfg.repo);
-    let mut resp = gh_get(&url, &cfg.token, "application/vnd.github+json")?;
-    let v: Value = resp.body_mut().read_json().map_err(|e| e.to_string())?;
+fn parse_release(v: &Value) -> Release {
     let tag = v["tag_name"].as_str().unwrap_or("").to_string();
-    let mut rel = Release { version: tag.trim_start_matches(['v', 'V']).to_string(), tag, notes: v["body"].as_str().unwrap_or("").to_string(), ..Default::default() };
+    let mut rel = Release {
+        version: tag.trim_start_matches(['v', 'V']).to_string(),
+        tag,
+        notes: v["body"].as_str().unwrap_or("").to_string(),
+        published: v["published_at"].as_str().unwrap_or("").to_string(),
+        ..Default::default()
+    };
     for a in v["assets"].as_array().cloned().unwrap_or_default() {
         let name = a["name"].as_str().unwrap_or("");
         let api = a["url"].as_str().unwrap_or("").to_string();
         if name == ASSET_NAME {
             rel.exe_asset_api_url = api;
+            rel.size = a["size"].as_u64().unwrap_or(0);
         } else if name == SUMS_NAME {
             rel.sums_asset_api_url = api;
         }
     }
+    rel
+}
+
+fn get_release_json(cfg: &UpdateCfg, path: &str) -> Result<Value, String> {
+    // UPDATE_API_BASE is only for testing against a local mock; default is the real GitHub API
+    let base = std::env::var("UPDATE_API_BASE").ok().map(|s| s.trim().trim_end_matches('/').to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "https://api.github.com".to_string());
+    let url = format!("{}/repos/{}/{}", base, cfg.repo, path);
+    let mut resp = gh_get(&url, &cfg.token, "application/vnd.github+json")?;
+    resp.body_mut().read_json().map_err(|e| e.to_string())
+}
+
+/// Fetch the latest published (non-draft, non-prerelease) release.
+pub fn fetch_latest(cfg: &UpdateCfg) -> Result<Release, String> {
+    let rel = parse_release(&get_release_json(cfg, "releases/latest")?);
     if rel.tag.is_empty() {
         return Err("รูปแบบ Release ไม่ถูกต้อง".into());
     }
     Ok(rel)
 }
 
+pub fn fetch_tag(cfg: &UpdateCfg, tag: &str) -> Result<Release, String> {
+    if !tag.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_')) || tag.is_empty() {
+        return Err("ชื่อ tag ไม่ถูกต้อง".into());
+    }
+    let rel = parse_release(&get_release_json(cfg, &format!("releases/tags/{}", tag))?);
+    if rel.tag.is_empty() {
+        return Err("ไม่พบ Release นี้".into());
+    }
+    Ok(rel)
+}
+
+/// Recent published releases that carry the server exe (for the "install a version" picker).
+pub fn list_releases(cfg: &UpdateCfg) -> Result<Vec<Value>, String> {
+    let v = get_release_json(cfg, "releases?per_page=20")?;
+    let mut out = vec![];
+    for r in v.as_array().cloned().unwrap_or_default() {
+        if r["draft"].as_bool().unwrap_or(false) || r["prerelease"].as_bool().unwrap_or(false) {
+            continue;
+        }
+        let rel = parse_release(&r);
+        if rel.exe_asset_api_url.is_empty() || rel.sums_asset_api_url.is_empty() {
+            continue;
+        }
+        let notes: String = rel.notes.chars().take(300).collect();
+        out.push(json!({
+            "tag": rel.tag, "version": rel.version, "publishedAt": rel.published, "notes": notes,
+            "current": rel.version == APP_VERSION,
+            "newer": is_newer(&rel.version, APP_VERSION),
+        }));
+    }
+    Ok(out)
+}
+
 /// Check; returns Some(release) if newer than the running version.
 pub fn check(cfg: &UpdateCfg) -> Result<Option<Release>, String> {
+    if with_status(|s| s.updating) {
+        return Err("กำลังอัปเดตอยู่".into());
+    }
     let now = chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string();
     match fetch_latest(cfg) {
         Ok(rel) => {
@@ -196,15 +273,33 @@ fn download_and_swap(cfg: &UpdateCfg, rel: &Release, app: &App) -> R<PathBuf> {
     let sums = sums_resp.body_mut().read_to_string().map_err(|e| AppError(e.to_string()))?;
     let want = expected_hash(&sums, ASSET_NAME).ok_or_else(|| AppError("ไม่พบ checksum ของไฟล์อัปเดต".into()))?;
 
-    // 2) download
+    // 2) download (with progress)
     log::info!("update: downloading {} ({})", rel.tag, ASSET_NAME);
+    set_phase("downloading", &format!("กำลังดาวน์โหลด {}", rel.tag));
+    set_progress(0, rel.size);
     let mut resp = gh_get(&rel.exe_asset_api_url, &cfg.token, "application/octet-stream").map_err(AppError)?;
     {
+        let total = if rel.size > 0 { rel.size } else { resp.body().content_length().unwrap_or(0) };
         let mut out = std::fs::File::create(&new_path)?;
         let mut reader = resp.body_mut().as_reader();
-        std::io::copy(&mut reader, &mut out).map_err(|e| AppError(format!("download failed: {}", e)))?;
+        let mut buf = vec![0u8; 64 * 1024];
+        let (mut done, mut last) = (0u64, std::time::Instant::now());
+        loop {
+            let n = reader.read(&mut buf).map_err(|e| AppError(format!("download failed: {}", e)))?;
+            if n == 0 {
+                break;
+            }
+            out.write_all(&buf[..n])?;
+            done += n as u64;
+            if last.elapsed() >= Duration::from_millis(150) {
+                set_progress(done, total);
+                last = std::time::Instant::now();
+            }
+        }
         out.flush()?;
+        set_progress(done, total.max(done));
     }
+    set_phase("verifying", "กำลังตรวจสอบความถูกต้องของไฟล์ (checksum)");
     let got = sha256_file(&new_path)?;
     if got != want {
         let _ = std::fs::remove_file(&new_path);
@@ -217,6 +312,7 @@ fn download_and_swap(cfg: &UpdateCfg, rel: &Release, app: &App) -> R<PathBuf> {
     }
 
     // 3) safety backup of the database (consistent snapshot, ignored on failure of the optional dir)
+    set_phase("installing", "กำลังสำรองฐานข้อมูลและติดตั้ง");
     let _ = backup_before_update(app, &rel.version);
 
     // 4) swap (rename running exe -> .old, new -> exe)
@@ -251,7 +347,8 @@ fn backup_before_update(app: &App, to_ver: &str) -> R<()> {
 /// Exit so the service manager restarts us (service: recovery policy; console: relaunch ourselves).
 fn restart_self() -> ! {
     log::info!("update: restarting...");
-    std::thread::sleep(Duration::from_millis(500));
+    set_phase("restarting", "กำลังรีสตาร์ทระบบ...");
+    std::thread::sleep(Duration::from_millis(2500)); // let the admin page see the "restarting" phase
     if std::env::var("SAM_SERVICE").is_ok() {
         std::process::exit(1); // non-zero => SCM failure actions restart the service
     }
@@ -263,14 +360,89 @@ fn restart_self() -> ! {
 }
 
 pub fn apply(app: &Arc<App>, rel: &Release) -> R<()> {
-    with_status(|s| s.updating = true);
+    if with_status(|s| std::mem::replace(&mut s.updating, true)) {
+        return Err(AppError("กำลังอัปเดตอยู่แล้ว".into()));
+    }
+    with_status(|s| {
+        s.target = rel.version.clone();
+        s.percent = 0;
+    });
     let cfg = update_cfg();
     let r = download_and_swap(&cfg, rel, app);
-    with_status(|s| s.updating = false);
     match r {
-        Ok(_) => restart_self(),
+        Ok(_) => {
+            // a manual / newer install clears any "skip this version" hold unless we went backwards
+            let latest = with_status(|s| s.latest.clone());
+            if is_newer(&latest, &rel.version) {
+                let _ = std::fs::write(app.cfg.root.join("update.skip"), &latest);
+            } else {
+                let _ = std::fs::remove_file(app.cfg.root.join("update.skip"));
+            }
+            restart_self()
+        }
         Err(e) => {
-            with_status(|s| s.last_error = e.0.clone());
+            with_status(|s| {
+                s.updating = false;
+                s.last_error = e.0.clone();
+            });
+            set_phase("error", &e.0);
+            Err(e)
+        }
+    }
+}
+
+fn skipped_version(root: &Path) -> String {
+    std::fs::read_to_string(root.join("update.skip")).unwrap_or_default().trim().to_string()
+}
+
+/// Previous exe kept for rollback: (path, version).
+fn prev_exe(root: &Path) -> Option<(PathBuf, String)> {
+    let exe = std::env::current_exe().ok()?;
+    let old = sibling(&exe, ".old");
+    if old.exists() {
+        let from = std::fs::read_to_string(root.join("update.pending")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v["from"].as_str().map(String::from));
+        return Some((old, from.unwrap_or_else(|| "?".into())));
+    }
+    let prev = sibling(&exe, ".prev");
+    if prev.exists() {
+        let ver = std::fs::read_to_string(root.join("update.prev.json")).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).and_then(|v| v["version"].as_str().map(String::from));
+        return Some((prev, ver.unwrap_or_else(|| "?".into())));
+    }
+    None
+}
+
+/// Swap back to the previous exe and restart.
+pub fn rollback(app: &Arc<App>) -> R<()> {
+    let (prev, ver) = prev_exe(&app.cfg.root).ok_or_else(|| AppError("ไม่มีเวอร์ชันก่อนหน้าให้ย้อนกลับ".into()))?;
+    if with_status(|s| std::mem::replace(&mut s.updating, true)) {
+        return Err(AppError("กำลังอัปเดตอยู่แล้ว".into()));
+    }
+    let res = (|| -> R<()> {
+        set_phase("installing", &format!("กำลังย้อนกลับเป็น v{}", ver));
+        with_status(|s| s.target = ver.clone());
+        let _ = backup_before_update(app, &ver);
+        let exe = exe_path()?;
+        let bad = sibling(&exe, ".bad");
+        let _ = std::fs::remove_file(&bad);
+        std::fs::rename(&exe, &bad)?;
+        if let Err(e) = std::fs::rename(&prev, &exe) {
+            let _ = std::fs::rename(&bad, &exe);
+            return Err(e.into());
+        }
+        // don't let auto-update immediately re-install the version we just left
+        let _ = std::fs::write(app.cfg.root.join("update.skip"), APP_VERSION);
+        let _ = std::fs::remove_file(app.cfg.root.join("update.pending"));
+        let _ = std::fs::write(app.cfg.root.join("update.rollback.txt"), format!("manual rollback from v{} to v{} at {}", APP_VERSION, ver, chrono::Local::now()));
+        Ok(())
+    })();
+    match res {
+        Ok(()) => restart_self(),
+        Err(e) => {
+            with_status(|s| {
+                s.updating = false;
+                s.last_error = e.0.clone();
+            });
+            set_phase("error", &e.0);
             Err(e)
         }
     }
@@ -309,12 +481,21 @@ pub fn on_startup(cfg: &Config) {
     let _ = std::fs::write(&marker, v.to_string());
     // healthy for 90 s => the update is good
     let m = marker.clone();
+    let v = v.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(90));
         let _ = std::fs::remove_file(&m);
         log::info!("update: v{} confirmed healthy", APP_VERSION);
         if let Ok(exe) = std::env::current_exe() {
-            let _ = std::fs::remove_file(sibling(&exe, ".old"));
+            // keep the previous version for one-click rollback
+            let old = sibling(&exe, ".old");
+            let prev = sibling(&exe, ".prev");
+            if old.exists() {
+                let _ = std::fs::remove_file(&prev);
+                if std::fs::rename(&old, &prev).is_ok() {
+                    let _ = std::fs::write(m.with_file_name("update.prev.json"), json!({"version": v["from"]}).to_string());
+                }
+            }
         }
     });
 }
@@ -332,6 +513,9 @@ pub fn start_auto_update(app: Arc<App>) {
         loop {
             let cfg = update_cfg();
             match check(&cfg) {
+                Ok(Some(rel)) if skipped_version(&app.cfg.root) == rel.version => {
+                    log::info!("auto-update: v{} is on hold (rolled back / skipped) — not installing automatically", rel.version);
+                }
                 Ok(Some(rel)) => {
                     log::info!("auto-update: new version {} available (current {})", rel.version, APP_VERSION);
                     if let Err(e) = apply(&app, &rel) {
@@ -366,9 +550,44 @@ pub fn cli_update(cfg: &Config) -> anyhow::Result<()> {
 // ---------- RPC (admin only) ----------
 pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
     match method {
-        "getUpdateStatus" | "checkForUpdate" | "applyUpdateNow" => Some(rpc(ctx, method, args)),
+        "getUpdateStatus" | "checkForUpdate" | "applyUpdateNow" | "listReleases" | "installRelease" | "rollbackUpdate" => Some(rpc(ctx, method, args)),
         _ => None,
     }
+}
+
+fn spawn_job(name: &'static str, f: impl FnOnce() -> R<()> + Send + 'static) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(600)); // answer the HTTP request first
+        if let Err(e) = f() {
+            log::warn!("{} failed: {}", name, e);
+        }
+    });
+}
+
+fn status_json(cfg: &UpdateCfg, root: &Path) -> Value {
+    let s = with_status(|s| s.clone());
+    let prev = prev_exe(root);
+    json!({
+        "status": "success",
+        "currentVersion": APP_VERSION,
+        "latestVersion": s.latest,
+        "updateAvailable": s.update_available,
+        "lastCheck": s.last_check,
+        "lastError": s.last_error,
+        "updating": s.updating,
+        "phase": if s.phase.is_empty() { "idle".to_string() } else { s.phase.clone() },
+        "message": s.message,
+        "percent": s.percent,
+        "doneBytes": s.done_bytes,
+        "totalBytes": s.total_bytes,
+        "target": s.target,
+        "autoUpdate": cfg.enabled,
+        "repo": cfg.repo,
+        "checkEveryHours": cfg.interval_hours,
+        "canRollback": prev.is_some(),
+        "previousVersion": prev.map(|p| p.1).unwrap_or_default(),
+        "heldVersion": skipped_version(root),
+    })
 }
 
 fn rpc(ctx: &Ctx, method: &str, args: &[Value]) -> Res {
@@ -378,43 +597,74 @@ fn rpc(ctx: &Ctx, method: &str, args: &[Value]) -> Res {
     }
     drop(conn);
     let cfg = update_cfg();
+    let root = ctx.app.cfg.root.clone();
+    let busy = with_status(|s| s.updating);
     match method {
         "checkForUpdate" => {
-            let _ = check(&cfg);
+            if !busy {
+                set_phase("checking", "กำลังตรวจสอบเวอร์ชันใหม่");
+                let r = check(&cfg);
+                set_phase("idle", "");
+                if let Err(e) = r {
+                    return Ok(denied(&e));
+                }
+            }
+        }
+        "listReleases" => {
+            return Ok(match list_releases(&cfg) {
+                Ok(list) => json!({"status":"success","releases":list,"currentVersion":APP_VERSION}),
+                Err(e) => denied(&e),
+            });
         }
         "applyUpdateNow" => {
+            if busy {
+                return Ok(denied("กำลังอัปเดตอยู่แล้ว"));
+            }
             return match check(&cfg) {
                 Ok(Some(rel)) => {
                     let app = ctx.app.clone();
                     let tag = rel.tag.clone();
-                    // respond first, then update+restart in the background
-                    std::thread::spawn(move || {
-                        std::thread::sleep(Duration::from_millis(800));
-                        if let Err(e) = apply(&app, &rel) {
-                            log::warn!("manual update failed: {}", e);
-                        }
-                    });
-                    Ok(json!({"status":"success","message":format!("กำลังอัปเดตเป็น {} — ระบบจะรีสตาร์ทอัตโนมัติ", tag)}))
+                    spawn_job("manual update", move || apply(&app, &rel));
+                    Ok(json!({"status":"success","message":format!("เริ่มอัปเดตเป็น {}", tag)}))
                 }
-                Ok(None) => Ok(json!({"status":"success","message":"เป็นเวอร์ชันล่าสุดแล้ว"})),
+                Ok(None) => Ok(json!({"status":"success","message":"เป็นเวอร์ชันล่าสุดแล้ว","upToDate":true})),
                 Err(e) => Ok(denied(&e)),
             };
         }
+        "installRelease" => {
+            if busy {
+                return Ok(denied("กำลังอัปเดตอยู่แล้ว"));
+            }
+            let tag = arg_str(args, 1);
+            let rel = match fetch_tag(&cfg, &tag) {
+                Ok(r) => r,
+                Err(e) => return Ok(denied(&e)),
+            };
+            if rel.version == APP_VERSION {
+                return Ok(denied("เป็นเวอร์ชันที่ใช้อยู่แล้ว"));
+            }
+            if rel.exe_asset_api_url.is_empty() || rel.sums_asset_api_url.is_empty() {
+                return Ok(denied("Release นี้ไม่มีไฟล์สำหรับติดตั้ง"));
+            }
+            let app = ctx.app.clone();
+            let t = rel.tag.clone();
+            spawn_job("install release", move || apply(&app, &rel));
+            return Ok(json!({"status":"success","message":format!("เริ่มติดตั้ง {}", t)}));
+        }
+        "rollbackUpdate" => {
+            if busy {
+                return Ok(denied("กำลังอัปเดตอยู่แล้ว"));
+            }
+            let Some((_, ver)) = prev_exe(&root) else {
+                return Ok(denied("ไม่มีเวอร์ชันก่อนหน้าให้ย้อนกลับ"));
+            };
+            let app = ctx.app.clone();
+            spawn_job("rollback", move || rollback(&app));
+            return Ok(json!({"status":"success","message":format!("เริ่มย้อนกลับเป็น v{}", ver)}));
+        }
         _ => {}
     }
-    let s = with_status(|s| s.clone());
-    Ok(json!({
-        "status": "success",
-        "currentVersion": APP_VERSION,
-        "latestVersion": s.latest,
-        "updateAvailable": s.update_available,
-        "lastCheck": s.last_check,
-        "lastError": s.last_error,
-        "updating": s.updating,
-        "autoUpdate": cfg.enabled,
-        "repo": cfg.repo,
-        "checkEveryHours": cfg.interval_hours,
-    }))
+    Ok(status_json(&cfg, &root))
 }
 
 #[cfg(test)]

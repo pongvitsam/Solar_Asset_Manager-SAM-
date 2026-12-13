@@ -6335,7 +6335,7 @@ window.exportIncidentLogExcel = function() {
           else if (r.done < r.totalExpected) {
             if (r.isNw) acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="manage"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง (เลือกสาขา)</button>';
             else acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="log"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง</button>';
-            acts += '<button class="mc-btn teal" data-gi="' + idx + '" data-act="start" title="เริ่มกระบวนการบำรุงรักษา (workflow)"><i class="fa-solid fa-route"></i>เริ่มกระบวนการ</button>';
+            acts += '<button class="mc-btn teal" data-gi="' + idx + '" data-act="start" title="เริ่มแผนติดตาม (workflow)"><i class="fa-solid fa-route"></i>เริ่มแผนติดตาม</button>';
           }
           if (r.isNw && r.activeWf) acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="manage" title="จัดการสาขา"><i class="fa-solid fa-list-check"></i></button>';
         }
@@ -6477,6 +6477,155 @@ window.exportIncidentLogExcel = function() {
           }
         }
         return _start.apply(this, arguments);
+      };
+    })();
+
+
+    // ===== อัปเดตระบบ (admin): ตรวจสอบ / อัปเดตทันที + % / ย้อนกลับ / เลือกเวอร์ชัน =====
+    window._upd = window._upd || { timer: null, startVersion: '', waiting: false, last: null };
+    window.updFmtMB = function(b) { return (b / 1048576).toFixed(1) + ' MB'; };
+    window.updPhaseText = function(st) {
+      var m = { checking: 'กำลังตรวจสอบ...', downloading: 'กำลังดาวน์โหลด', verifying: 'ตรวจสอบความถูกต้องของไฟล์', installing: 'กำลังติดตั้ง', restarting: 'กำลังรีสตาร์ทระบบ...', error: 'ผิดพลาด' };
+      return m[st.phase] || st.message || '';
+    };
+    window.updRender = function(st) {
+      var el = document.getElementById('updatePanel'); if (!el) return;
+      window._upd.last = st;
+      var busy = !!st.updating || window._upd.waiting;
+      var e = window.esc;
+      var verBadge = st.updateAvailable ? '<span class="upd-badge new">มีเวอร์ชันใหม่</span>' : (st.latestVersion ? '<span class="upd-badge ok">ล่าสุดแล้ว</span>' : '');
+      var h = '<div class="upd-h"><span><i class="fa-solid fa-cloud-arrow-down text-royal-500"></i> อัปเดตระบบ</span>' +
+        '<span style="font-size:.7rem;font-weight:700;opacity:.65">อัตโนมัติ: ' + (st.autoUpdate ? 'เปิด (ทุก ' + e(String(st.checkEveryHours)) + ' ชม.)' : 'ปิด') + '</span></div>' +
+        '<div class="upd-vers"><div class="upd-v"><small>เวอร์ชันที่ใช้อยู่</small><b>v' + e(st.currentVersion || '-') + '</b></div>' +
+        '<div class="upd-v"><small>เวอร์ชันล่าสุดบน GitHub</small><b>' + (st.latestVersion ? 'v' + e(st.latestVersion) : '—') + '</b>' + verBadge + '</div></div>';
+      if (busy) {
+        var pct = st.phase === 'downloading' ? (st.percent || 0) : (st.phase === 'verifying' || st.phase === 'installing' || st.phase === 'restarting' ? 100 : 0);
+        var ind = (st.phase === 'downloading' && !st.totalBytes) || window._upd.waiting;
+        h += '<div style="font-weight:800">' + e(window._upd.waiting && st.phase !== 'restarting' ? 'กำลังรีสตาร์ทระบบ... (รอสักครู่)' : window.updPhaseText(st)) +
+          (st.target ? ' <span style="opacity:.7">→ v' + e(st.target) + '</span>' : '') + '</div>' +
+          '<div class="upd-bar' + (ind ? ' ind' : '') + '"><div style="width:' + pct + '%"></div></div>' +
+          '<div style="display:flex;justify-content:space-between;font-size:.75rem;font-weight:700"><span>' +
+          (st.phase === 'downloading' && st.totalBytes ? e(window.updFmtMB(st.doneBytes)) + ' / ' + e(window.updFmtMB(st.totalBytes)) : '') +
+          '</span><span>' + (ind ? '' : pct + '%') + '</span></div>' +
+          '<div class="upd-note">ห้ามปิดหน้านี้หรือปิดเครื่อง server ระหว่างอัปเดต เมื่อเสร็จหน้าเว็บจะโหลดใหม่เอง</div>';
+      } else {
+        h += '<div class="upd-btns">' +
+          '<button class="upd-btn" onclick="window.updCheck()"><i class="fa-solid fa-magnifying-glass"></i> ตรวจสอบอัปเดต</button>' +
+          '<button class="upd-btn primary" onclick="window.updApply()"' + (st.updateAvailable ? '' : ' disabled') + '><i class="fa-solid fa-download"></i> อัปเดตทันที' + (st.updateAvailable && st.latestVersion ? ' เป็น v' + e(st.latestVersion) : '') + '</button>' +
+          '<button class="upd-btn warn" onclick="window.updRollback()"' + (st.canRollback ? '' : ' disabled') + ' title="' + (st.canRollback ? '' : 'ยังไม่มีเวอร์ชันก่อนหน้า (มีหลังอัปเดตครั้งแรก)') + '"><i class="fa-solid fa-rotate-left"></i> ย้อนกลับ' + (st.canRollback && st.previousVersion && st.previousVersion !== '?' ? ' เป็น v' + e(st.previousVersion) : 'เวอร์ชันก่อนหน้า') + '</button>' +
+          '<button class="upd-btn" onclick="window.updPickVersion()"><i class="fa-solid fa-list"></i> เลือกเวอร์ชันอื่น...</button></div>';
+        if (st.lastCheck) h += '<div class="upd-note">ตรวจล่าสุด: ' + e(st.lastCheck) + '</div>';
+        if (st.heldVersion) h += '<div class="upd-note">⏸ ระบบจะ<b>ไม่อัปเดตอัตโนมัติ</b>เป็น v' + e(st.heldVersion) + ' (เพราะย้อนกลับไว้) — กด "อัปเดตทันที" เมื่อพร้อม</div>';
+        if (st.lastError) h += '<div class="upd-err"><i class="fa-solid fa-triangle-exclamation"></i> ' + e(st.lastError) + '</div>';
+        h += '<div class="upd-note">ก่อนอัปเดต/ย้อนกลับ ระบบสำรองฐานข้อมูลไว้ในโฟลเดอร์ backups ให้อัตโนมัติ และตรวจ checksum ของไฟล์ก่อนติดตั้งทุกครั้ง</div>';
+      }
+      el.innerHTML = h;
+    };
+    window.updCall = function(method, extra, ok, fail) {
+      var gr = google.script.run.withSuccessHandler(ok).withFailureHandler(fail || function(err) { Swal.fire('ผิดพลาด', window.rpcResultMessage(err, 'เชื่อมต่อไม่สำเร็จ'), 'error'); });
+      if (extra !== undefined && extra !== null) gr[method](window.currentUser.username, extra); else gr[method](window.currentUser.username);
+    };
+    // after an install/rollback the server restarts: reload as soon as /healthz reports a different version
+    window.updCheckReload = function() {
+      var u = window._upd;
+      return fetch('/healthz', { cache: 'no-store' }).then(function(r) { return r.json(); }).then(function(j) {
+        if (u.startVersion && j && j.version && j.version !== u.startVersion) {
+          u.waiting = false;
+          setTimeout(function() { location.reload(); }, 600);
+          return true;
+        }
+        return false;
+      }).catch(function() { return false; });
+    };
+    window.updPoll = function() {
+      var u = window._upd; clearTimeout(u.timer);
+      var modal = document.getElementById('systemStatusModal');
+      var open = modal && !modal.classList.contains('hidden');
+      if (!open && !u.waiting) return;
+      var again = function(ms) { u.timer = setTimeout(window.updPoll, ms); };
+      window.updCall('getUpdateStatus', null, function(st) {
+        if (u.waiting) {
+          window.updCheckReload().then(function(reloaded) {
+            if (reloaded) return;
+            if (st && st.status === 'success') {
+              window.updRender(st);
+              // finished without the version changing (e.g. update failed): stop waiting
+              if (!st.updating && st.phase !== 'restarting' && st.phase !== 'downloading' && st.phase !== 'verifying' && st.phase !== 'installing') u.waiting = false;
+            }
+            again(700);
+          });
+          return;
+        }
+        if (!st || st.status !== 'success') { again(2000); return; }
+        window.updRender(st);
+        again(st.updating ? 700 : 4000);
+      }, function() {
+        // server is restarting: keep waiting until it answers again
+        if (u.waiting) {
+          window.updRender(Object.assign({}, u.last || {}, { updating: true, phase: 'restarting' }));
+          window.updCheckReload().then(function(reloaded) { if (!reloaded) again(1200); });
+        } else again(4000);
+      });
+    };
+    window.updBegin = function(msg) {
+      var u = window._upd; u.waiting = true; u.startVersion = (u.last && u.last.currentVersion) || '';
+      window.updRender(Object.assign({}, u.last || {}, { updating: true, phase: 'downloading', percent: 0, doneBytes: 0, totalBytes: 0 }));
+      u.timer = setTimeout(window.updPoll, 500);
+    };
+    window.updCheck = function() {
+      window.showLoadingOverlay('กำลังตรวจสอบ...');
+      window.updCall('checkForUpdate', null, function(st) {
+        Swal.close();
+        if (st && st.status === 'error') { Swal.fire('ตรวจสอบไม่สำเร็จ', st.message || '', 'error'); window.updPoll(); return; }
+        window.updRender(st);
+        if (!st.updateAvailable) window.showToast && window.showToast('เป็นเวอร์ชันล่าสุดแล้ว (v' + st.currentVersion + ')');
+      }, function(err) { Swal.close(); Swal.fire('ผิดพลาด', window.rpcResultMessage(err, 'เชื่อมต่อไม่สำเร็จ'), 'error'); });
+    };
+    window.updApply = function() {
+      var st = window._upd.last || {};
+      Swal.fire({ title: 'อัปเดตเป็น v' + (st.latestVersion || ''), html: 'ระบบจะดาวน์โหลด ตรวจสอบ และรีสตาร์ท<br>ผู้ใช้ทุกคนจะถูกตัดการเชื่อมต่อประมาณ 10–30 วินาที', icon: 'question', showCancelButton: true, confirmButtonText: 'อัปเดตเลย', cancelButtonText: 'ยกเลิก' }).then(function(r) {
+        if (!r.isConfirmed) return;
+        window.updCall('applyUpdateNow', null, function(res) {
+          if (res && res.status === 'error') { Swal.fire('ผิดพลาด', res.message || '', 'error'); return; }
+          if (res && res.upToDate) { Swal.fire('', res.message, 'info'); return; }
+          window.updBegin();
+        });
+      });
+    };
+    window.updRollback = function() {
+      var st = window._upd.last || {};
+      Swal.fire({ title: 'ย้อนกลับเป็น v' + (st.previousVersion || 'ก่อนหน้า') + '?', html: 'เวอร์ชันปัจจุบัน v' + window.esc(st.currentVersion || '') + ' จะถูกแทนที่ และระบบจะรีสตาร์ท<br>ระบบจะไม่อัปเดตกลับไปเวอร์ชันนี้เองอัตโนมัติ<br><small>(ข้อมูลไม่ถูกลบ — มีไฟล์สำรองใน backups)</small>', icon: 'warning', showCancelButton: true, confirmButtonText: 'ย้อนกลับ', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#d97706' }).then(function(r) {
+        if (!r.isConfirmed) return;
+        window.updCall('rollbackUpdate', null, function(res) {
+          if (res && res.status === 'error') { Swal.fire('ผิดพลาด', res.message || '', 'error'); return; }
+          window.updBegin();
+        });
+      });
+    };
+    window.updPickVersion = function() {
+      window.showLoadingOverlay('โหลดรายการเวอร์ชัน...');
+      window.updCall('listReleases', null, function(res) {
+        Swal.close();
+        if (!res || res.status !== 'success') { Swal.fire('ผิดพลาด', (res && res.message) || 'โหลดไม่สำเร็จ', 'error'); return; }
+        var list = res.releases || [];
+        if (!list.length) { Swal.fire('', 'ยังไม่มีเวอร์ชันบน GitHub Releases', 'info'); return; }
+        var opts = list.map(function(r) { return '<option value="' + window.esc(r.tag) + '"' + (r.current ? ' disabled' : '') + '>' + window.esc(r.tag) + (r.current ? '  (ใช้อยู่)' : r.newer ? '  (ใหม่กว่า)' : '  (เก่ากว่า)') + (r.publishedAt ? ' — ' + window.esc(r.publishedAt.slice(0, 10)) : '') + '</option>'; }).join('');
+        Swal.fire({ title: 'เลือกเวอร์ชันที่จะติดตั้ง', html: '<select id="updPickSel" class="swal2-select" style="width:90%">' + opts + '</select><div style="font-size:.8rem;opacity:.7;margin-top:.5rem">เลือกเวอร์ชันเก่ากว่า = ย้อนกลับ, ใหม่กว่า = อัปเดต</div>', showCancelButton: true, confirmButtonText: 'ติดตั้ง', cancelButtonText: 'ยกเลิก', preConfirm: function() { return document.getElementById('updPickSel').value; } }).then(function(r) {
+          if (!r.isConfirmed || !r.value) return;
+          window.updCall('installRelease', r.value, function(res2) {
+            if (res2 && res2.status === 'error') { Swal.fire('ผิดพลาด', res2.message || '', 'error'); return; }
+            window.updBegin();
+          });
+        });
+      });
+    };
+    (function() {
+      var _show = window.showSystemStatusModal;
+      window.showSystemStatusModal = function() {
+        _show.apply(this, arguments);
+        if (!window.currentUser || window.normalizeUserRole(window.currentUser.role) !== 'admin') return;
+        var el = document.getElementById('updatePanel'); if (el && !window._upd.waiting) el.innerHTML = '<div class="upd-note">กำลังโหลดข้อมูลอัปเดต...</div>';
+        setTimeout(window.updPoll, 300);
       };
     })();
 

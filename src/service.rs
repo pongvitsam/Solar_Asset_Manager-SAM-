@@ -7,7 +7,7 @@ pub const SERVICE_NAME: &str = "SAMServer";
 const DISPLAY_NAME: &str = "Solar Asset Manager (SAM) Server";
 
 #[cfg(windows)]
-fn sc(args: &[&str]) -> anyhow::Result<(bool, String)> {
+pub(crate) fn sc(args: &[&str]) -> anyhow::Result<(bool, String)> {
     let out = std::process::Command::new("sc.exe").args(args).output()?;
     let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
     Ok((out.status.success(), text.trim().to_string()))

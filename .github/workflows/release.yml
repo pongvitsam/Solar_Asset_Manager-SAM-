@@ -27,6 +27,7 @@ jobs:
         run: |
           mkdir -p dist/bundle
           cp target/release/sam-server.exe dist/sam-server-windows-x64.exe
+          cp target/release/sam-server.exe dist/SAM-Setup.exe   # friendly name: download, double-click, done
           cp target/release/sam-server.exe dist/bundle/sam-server.exe
           cp deploy/install.bat deploy/uninstall.bat deploy/server.env.example deploy/README-ติดตั้ง.txt dist/bundle/
           (cd dist/bundle && 7z a -tzip "../SAM-Server-${VER}-windows-x64.zip" . >/dev/null)

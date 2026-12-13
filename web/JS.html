@@ -6678,7 +6678,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       if (window.getActiveMaintWorkflow(groupKey, visitNo)) {
         return Swal.fire('มี workflow ค้างอยู่', 'กด "ทำต่อ" เพื่อดำเนินการต่อ', 'info');
       }
-      window.showLoadingOverlay('กำลังเริ่มกระบวนการบำรุงรักษา...');
+      window.showLoadingOverlay('กำลังเริ่มแผนติดตาม...');
       window._mwfRpc('startMaintWorkflow', {
         groupKey: groupKey, targetProjectIds: String(targetIds).split(',').filter(Boolean),
         visitNo: visitNo, scheduledDate: schedDate, department: dept
@@ -7198,7 +7198,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
           ? '<div class="grid grid-cols-1 gap-2"><button onclick="window.openMaintWorkflow(\'' + activeWf.WorkflowID + '\', \'' + title.replace(/'/g, "\\'") + '\', ' + visitNo + ', ' + totalExpectedRounds + ')" class="' + btnBase + ' bg-amber-500 hover:bg-amber-600 text-white border-2 border-amber-300 maint-wf-active-btn"><i class="fa-solid fa-play"></i> ทำต่อ (' + window.getMaintWorkflowProgressStep(activeWf) + '/5)</button></div>'
           : '<div class="flex flex-wrap gap-2 justify-end"><button onclick="event.stopPropagation(); window.openMaintWorkflow(\'' + activeWf.WorkflowID + '\', \'' + title.replace(/'/g, "\\'") + '\', ' + visitNo + ', ' + totalExpectedRounds + ')" class="' + btnBase + ' bg-amber-500 hover:bg-amber-600 text-white border-2 border-amber-300 maint-wf-active-btn"><i class="fa-solid fa-play"></i> ทำต่อ (' + window.getMaintWorkflowProgressStep(activeWf) + '/5)</button></div>';
       } else {
-        var startBtn = '<button onclick="' + (layout === 'table' ? 'event.stopPropagation(); ' : '') + 'window.startMaintWorkflowFlow(\'' + key + '\', \'' + groupTargetIds.join(',') + '\', ' + visitNo + ', \'' + nextDeadlineStr + '\', ' + totalExpectedRounds + ', \'' + String(g.dept).replace(/'/g, "\\'") + '\', \'' + title.replace(/'/g, "\\'") + '\')" class="' + btnBase + ' bg-teal-600 hover:bg-teal-700 text-white"><i class="fa-solid fa-route"></i> ' + (layout === 'card' ? 'เริ่มกระบวนการบำรุงรักษา' : 'เริ่มกระบวนการ (ทั้ง' + window.getPhaseLabel() + ')') + '</button>';
+        var startBtn = '<button onclick="' + (layout === 'table' ? 'event.stopPropagation(); ' : '') + 'window.startMaintWorkflowFlow(\'' + key + '\', \'' + groupTargetIds.join(',') + '\', ' + visitNo + ', \'' + nextDeadlineStr + '\', ' + totalExpectedRounds + ', \'' + String(g.dept).replace(/'/g, "\\'") + '\', \'' + title.replace(/'/g, "\\'") + '\')" class="' + btnBase + ' bg-teal-600 hover:bg-teal-700 text-white"><i class="fa-solid fa-route"></i> ' + (layout === 'card' ? 'เริ่มแผนติดตาม' : 'เริ่มแผนติดตาม (ทั้ง' + window.getPhaseLabel() + ')') + '</button>';
         var immBtn = '<button onclick="' + (layout === 'table' ? 'event.stopPropagation(); ' : '') + 'window.openMaintForm(\'' + key + '\', \'' + groupTargetIds.join(',') + '\', ' + visitNo + ', \'' + nextDeadlineStr + '\', \'\', ' + totalExpectedRounds + ')" class="' + btnBase + ' border-2 border-royal-300 dark:border-royal-600 text-royal-700 dark:text-royal-300 bg-white dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-slate-700"><i class="fa-solid fa-bolt"></i> ' + (layout === 'card' ? 'บันทึกทันที' : 'บันทึกทันที') + '</button>';
         if (g.isNationwide) {
           btns.actionsHtml = layout === 'card'

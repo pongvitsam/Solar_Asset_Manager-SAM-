@@ -16,6 +16,8 @@ mod projects;
 mod rpc;
 mod schema;
 mod service;
+#[cfg(windows)]
+mod setup;
 mod state;
 mod sysstatus;
 mod updater;
@@ -52,7 +54,7 @@ struct Cli {
 
 #[derive(clap::Subcommand, Debug)]
 enum Cmd {
-    /// รันเซิร์ฟเวอร์ (ค่าเริ่มต้น)
+    /// รันเซิร์ฟเวอร์แบบคอนโซล (ไม่ติดตั้ง service) — ถ้าดับเบิลคลิกไฟล์เฉยๆ จะติดตั้งให้อัตโนมัติ
     Run,
     /// ติดตั้งเป็น Windows Service (เปิดอัตโนมัติเมื่อเปิดเครื่อง + restart เมื่อล่ม) — ต้องรันด้วย Administrator
     InstallService,
@@ -112,6 +114,15 @@ fn main() -> anyhow::Result<()> {
         Some(Cmd::Update) => return updater::cli_update(&cfg),
         Some(Cmd::ServiceRun) => return service::run_as_service(cfg),
         _ => {}
+    }
+
+    // Double-click (no arguments) on Windows = one-click install & open. `sam-server run` = plain console server.
+    #[cfg(windows)]
+    if cli.cmd.is_none() && cli.import_url.trim().is_empty() && cli.import_file.trim().is_empty() && std::env::var_os("SAM_NO_SETUP").is_none() {
+        let dev = std::env::current_exe().map(|p| p.to_string_lossy().replace('\\', "/").contains("/target/")).unwrap_or(false);
+        if !dev && setup::run(&cfg) {
+            return Ok(());
+        }
     }
 
     let app = build_app(&cfg)?;
