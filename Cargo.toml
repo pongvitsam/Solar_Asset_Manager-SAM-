@@ -1,6 +1,6 @@
 [package]
 name = "sam-server"
-version = "1.0.4"
+version = "1.0.5"
 edition = "2021"
 description = "Solar Asset Manager (SAM) - PEA NEXUS O&M server (Rust + SQLite)"
 license = "UNLICENSED"
