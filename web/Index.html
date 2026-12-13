@@ -1094,7 +1094,10 @@
               <p id="mActualDateHint" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1.5 hidden"><i class="fa-regular fa-circle-info mr-1"></i>ช่วงเวลา: เลือกวันเริ่ม–วันสิ้นสุดที่เข้าปฏิบัติงาน (วันสิ้นสุดใช้คำนวณงวด/สถานะ)</p>
             </div>
           </div>
-          <input type="hidden" id="mRemarks" value="">
+          <div id="mRemarksBlock" class="mb-4">
+            <label for="mRemarks" class="block text-xs font-bold text-slate-500 dark:text-slate-400 mb-1.5"><i class="fa-regular fa-note-sticky mr-1"></i>หมายเหตุ <span class="font-normal opacity-70">(ไม่บังคับ)</span></label>
+            <textarea id="mRemarks" rows="3" maxlength="1000" placeholder="เช่น ล้างแผงเฉพาะบางส่วน, ฝนตก เลื่อนวัน, พบแผงแตก 2 แผง..." class="w-full p-3 text-sm bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl outline-none focus:ring-2 focus:ring-gold-400 dark:text-white resize-y"></textarea>
+          </div>
           <div id="maintFormFilesBlock" class="bg-slate-50 dark:bg-slate-800/50 p-6 rounded-3xl border border-slate-200 dark:border-slate-700 shadow-inner">
             <div class="flex justify-between items-center mb-5">
               <h3 class="font-bold text-sm text-royal-800 dark:text-royal-300"><i class="fa-solid fa-link mr-2 text-lg"></i>เอกสารแนบ (ลิงก์ URL เท่านั้น)</h3>

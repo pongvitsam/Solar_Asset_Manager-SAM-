@@ -6450,4 +6450,34 @@ window.exportIncidentLogExcel = function() {
       if (typeof window.updateMaintMissingActualBanner === 'function') window.updateMaintMissingActualBanner();
     };
 
+
+    // ===== แก้: workflow ค้าง → ตารางไม่รีเฟรช / กล่องแจ้งเตือนเป็นทางตัน =====
+    (function() {
+      var _closeModal = window.closeModal;
+      window.closeModal = function(id) {
+        _closeModal.apply(this, arguments);
+        if (id === 'maintWorkflowModal' || id === 'maintModal' || id === 'maintHistoryModal' || id === 'maintNwManageModal') {
+          var vm = document.getElementById('viewMaint');
+          if (vm && !vm.classList.contains('hidden')) setTimeout(function() { try { window.refreshMaintView(); } catch (e) {} }, 60);
+        }
+      };
+      var _start = window.startMaintWorkflowFlow;
+      window.startMaintWorkflowFlow = function(groupKey, targetIds, visitNo, schedDate, totalCycles, dept, title) {
+        if (window.checkAccess(dept)) {
+          var act = window.getActiveMaintWorkflow(groupKey, visitNo);
+          if (act) {
+            return Swal.fire({
+              title: 'มี workflow ค้างอยู่แล้ว',
+              html: 'รอบที่ ' + window.esc(String(act.VisitNo)) + ' ทำถึงขั้น ' + window.getMaintWorkflowProgressStep(act) + '/5',
+              icon: 'info', showCancelButton: true, confirmButtonText: 'ทำต่อเลย', cancelButtonText: 'ปิด'
+            }).then(function(r) {
+              if (r.isConfirmed) window.openMaintWorkflow(act.WorkflowID, title, act.VisitNo, totalCycles);
+              else try { window.refreshMaintView(); } catch (e) {}
+            });
+          }
+        }
+        return _start.apply(this, arguments);
+      };
+    })();
+
 </script>
