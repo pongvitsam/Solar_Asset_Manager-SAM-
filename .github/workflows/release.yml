@@ -1,0 +1,38 @@
+# Publish a release:  git tag v2.0.1 && git push origin v2.0.1
+# Servers running sam-server check GitHub Releases and update themselves automatically.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set crate version from tag
+        shell: bash
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          sed -i "0,/^version = .*/s//version = \"$VER\"/" Cargo.toml
+          grep -m1 '^version' Cargo.toml
+          echo "VER=$VER" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test --release
+      - run: cargo build --release
+      - name: Package
+        shell: bash
+        run: |
+          mkdir -p dist/bundle
+          cp target/release/sam-server.exe dist/sam-server-windows-x64.exe
+          cp target/release/sam-server.exe dist/bundle/sam-server.exe
+          cp deploy/install.bat deploy/uninstall.bat deploy/server.env.example deploy/README-ติดตั้ง.txt dist/bundle/
+          (cd dist/bundle && 7z a -tzip "../SAM-Server-${VER}-windows-x64.zip" . >/dev/null)
+          rm -rf dist/bundle
+          (cd dist && sha256sum sam-server-windows-x64.exe "SAM-Server-${VER}-windows-x64.zip" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

@@ -67,20 +67,25 @@ enum Cmd {
     ServiceRun,
 }
 
-#[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    let cli = Cli::parse();
-    let cfg = config::Config::load();
-    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
-
-    match cli.cmd {
-        Some(Cmd::InstallService) => return service::install(&cfg),
-        Some(Cmd::UninstallService) => return service::uninstall(),
-        Some(Cmd::Update) => return updater::cli_update(&cfg),
-        Some(Cmd::ServiceRun) => return service::run_as_service(cfg),
-        _ => {}
+/// Logs go to stderr in console mode and to logs/sam.log when running as a Windows service.
+fn init_logger(cfg: &config::Config, to_file: bool) {
+    let mut b = env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info"));
+    if to_file {
+        let dir = cfg.root.join("logs");
+        let _ = std::fs::create_dir_all(&dir);
+        let path = dir.join("sam.log");
+        if std::fs::metadata(&path).map(|m| m.len() > 10 << 20).unwrap_or(false) {
+            let _ = std::fs::rename(&path, dir.join("sam.log.1"));
+        }
+        if let Ok(f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+            b.target(env_logger::Target::Pipe(Box::new(f)));
+        }
     }
+    let _ = b.try_init();
+}
 
+/// Open DB, run schema init/migrations, prepare upload root. Shared by console + service modes.
+pub fn build_app(cfg: &config::Config) -> anyhow::Result<Arc<state::App>> {
     std::fs::create_dir_all(&cfg.data_dir)?;
     let pool = db::open_pool(&cfg.db_path)?;
     let app = Arc::new(state::App {
@@ -90,11 +95,26 @@ async fn main() -> anyhow::Result<()> {
         started_at: std::time::Instant::now(),
     });
     files::init_upload_root(&app);
-    {
-        let conn = app.pool.get()?;
-        schema::init(&conn).map_err(|e| anyhow::anyhow!("init schema: {}", e))?;
+    let conn = app.pool.get()?;
+    schema::init(&conn).map_err(|e| anyhow::anyhow!("init schema: {}", e))?;
+    drop(conn);
+    Ok(app)
+}
+
+fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let cfg = config::Config::load();
+    init_logger(&cfg, matches!(cli.cmd, Some(Cmd::ServiceRun)));
+
+    match &cli.cmd {
+        Some(Cmd::InstallService) => return service::install(&cfg),
+        Some(Cmd::UninstallService) => return service::uninstall(),
+        Some(Cmd::Update) => return updater::cli_update(&cfg),
+        Some(Cmd::ServiceRun) => return service::run_as_service(cfg),
+        _ => {}
     }
 
+    let app = build_app(&cfg)?;
     if let Some(Cmd::ResetPassword { user, password }) = &cli.cmd {
         return users::cli_reset_password(&app, user, password);
     }
@@ -103,7 +123,7 @@ async fn main() -> anyhow::Result<()> {
         return Ok(());
     }
 
-    serve(app, shutdown_signal()).await
+    tokio::runtime::Runtime::new()?.block_on(serve(app, shutdown_signal()))
 }
 
 pub async fn shutdown_signal() {
