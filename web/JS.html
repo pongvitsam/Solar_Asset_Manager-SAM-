@@ -7890,6 +7890,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         Swal.fire('ไม่สามารถบันทึกได้', 'วันเข้าปฏิบัติงานนี้มีการบันทึกไว้แล้ว ไม่สามารถบันทึกซ้ำได้', 'warning');
         return;
       }
+      if (!String((document.getElementById('mRecorder') || {}).value || '').trim()) { Swal.fire('กรุณาระบุชื่อผู้บันทึก', 'กรอกชื่อของคนที่บันทึกรายการนี้', 'warning').then(function() { var el = document.getElementById('mRecorder'); if (el) el.focus(); }); return; }
       window.showLoadingOverlay('กำลังบันทึกข้อมูล...');
       const finalFiles = subSiteOnly ? [] : window.processUrlLinksOnly('maintExtraFiles');
       if (!subSiteOnly && !finalFiles) { Swal.close(); return; }

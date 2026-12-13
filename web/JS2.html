@@ -5932,6 +5932,7 @@ window.handleSaveIncident = function(e) {
     var caseTitle = String(document.getElementById('incCaseTitle').value || document.getElementById('incTitle').value || '').trim();
     if (!caseTitle) caseTitle = String(document.getElementById('incTitle').value || '').trim();
     if (!eventDate || !caseTitle) return Swal.fire('กรุณากรอกข้อมูลให้ครบ', '', 'warning');
+    if (!String((document.getElementById('incRecorder') || {}).value || '').trim()) return Swal.fire('กรุณาระบุชื่อผู้บันทึก', 'กรอกชื่อของคนที่บันทึกรายการนี้', 'warning').then(function() { var el = document.getElementById('incRecorder'); if (el) el.focus(); });
     var scopeType = window.shouldShowIncidentScope(p) ? ((document.querySelector('input[name="incScopeType"]:checked') || {}).value || 'site') : 'site';
     var scopePayload = window.buildIncidentScopePayload(p, scopeType);
     var urlFiles = window.processUrlLinksOnly('incExtraFiles'); if (urlFiles === null) return;
