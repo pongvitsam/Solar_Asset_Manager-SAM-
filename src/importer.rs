@@ -66,11 +66,11 @@ pub fn export_all_for_migration(conn: &Connection, user: &str) -> R<Value> {
 }
 
 fn list_maintenance(conn: &Connection) -> R<Vec<Value>> {
-    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,'') FROM maintenance")?;
+    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,'') FROM maintenance")?;
     let rows = st.query_map([], |r| {
         Ok(json!({
             "ProjectID": cs(r, 0), "VisitNo": cs(r, 1), "ScheduledDate": cs(r, 2), "ActualDate": cs(r, 3),
-            "ActualDateStart": cs(r, 8), "Remarks": cs(r, 4), "RowId": cs(r, 5), "Files": cs(r, 6), "CycleMatched": cs(r, 7),
+            "ActualDateStart": cs(r, 8), "RecorderName": cs(r, 9), "Remarks": cs(r, 4), "RowId": cs(r, 5), "Files": cs(r, 6), "CycleMatched": cs(r, 7),
         }))
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
@@ -352,7 +352,7 @@ pub fn import_payload(conn: &Connection, p: &Value) -> R<()> {
             continue;
         }
         tx.execute(
-            "INSERT OR REPLACE INTO maintenance(row_id,project_id,visit_no,scheduled_date,actual_date,remarks,files,cycle_matched,actual_date_start) VALUES(?,?,?,?,?,?,?,?,?)",
+            "INSERT OR REPLACE INTO maintenance(row_id,project_id,visit_no,scheduled_date,actual_date,remarks,files,cycle_matched,actual_date_start,recorder_name) VALUES(?,?,?,?,?,?,?,?,?,?)",
             params![
                 rid,
                 pid,
@@ -363,6 +363,7 @@ pub fn import_payload(conn: &Connection, p: &Value) -> R<()> {
                 json_string(&any_first(&r, &["Files", "files"])),
                 s(&r, &["CycleMatched", "cycleMatched"]),
                 s(&r, &["ActualDateStart", "actualDateStart"]),
+                s(&r, &["RecorderName", "recorderName"]),
             ],
         )
         .map_err(|e| err("import maintenance", e))?;

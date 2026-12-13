@@ -5701,7 +5701,7 @@ window.openIncidentCaseDetail = function(caseKey) {
         return '<div class="rounded-2xl border border-slate-200 dark:border-slate-600 p-4 bg-slate-50/80 dark:bg-slate-900/40">' +
             '<div class="flex flex-wrap items-center gap-2 mb-2"><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg ' + typeMeta.badge + '">' + window.esc(typeMeta.label) + '</span>' +
             '<span class="text-xs text-slate-500">วันที่เกิดเหตุ <b class="text-slate-700 dark:text-slate-200">' + window.esc(window.formatDateTH(inc.EventDate || inc.eventDate) || '—') + '</b> · ' + window.esc(window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '') + '</span></div>' +
-            ((inc.Description || inc.description) ? '<p class="text-xs text-slate-500 mt-1 whitespace-pre-wrap">' + window.esc(inc.Description || inc.description) + '</p>' : '') +
+            ((inc.Description || inc.description) ? '<p class="text-xs text-slate-500 mt-1 whitespace-pre-wrap">' + window.esc(inc.Description || inc.description) + '</p>' : '') + ((inc.RecorderName || inc.recorderName) ? '<p class="text-[11px] text-slate-500 mt-1"><i class="fa-regular fa-user mr-1"></i>ผู้บันทึก: <b>' + window.esc(inc.RecorderName || inc.recorderName) + '</b></p>' : '') +
             partyHtml +
             actions +
             '<div class="mt-3 hidden" data-inc-case-legacy="' + window.esc(id) + '"></div></div>';
@@ -5879,7 +5879,7 @@ window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
     document.getElementById('incStatus').value = 'open';
     document.getElementById('incTitle').value = presetCaseTitle || '';
     document.getElementById('incCaseTitle').value = presetCaseTitle || '';
-    document.getElementById('incDescription').value = '';
+    document.getElementById('incDescription').value = ''; document.getElementById('incRecorder').value = window.getLastRecorderName();
     window.fillIncidentPartyForm(null);
     var scopeSite = document.querySelector('input[name="incScopeType"][value="site"]'); if (scopeSite) scopeSite.checked = true;
     window.initFPAndSetDate('incEventDate', '');
@@ -5892,7 +5892,7 @@ window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
             document.getElementById('incStatus').value = inc.Status || inc.status || 'open';
             document.getElementById('incTitle').value = window.getIncidentCaseTitle(inc);
             document.getElementById('incCaseTitle').value = window.getIncidentCaseTitle(inc);
-            document.getElementById('incDescription').value = inc.Description || inc.description || '';
+            document.getElementById('incDescription').value = inc.Description || inc.description || ''; document.getElementById('incRecorder').value = inc.RecorderName || inc.recorderName || '';
             window.initFPAndSetDate('incEventDate', inc.EventDate || inc.eventDate);
             window.fillIncidentPartyForm(window.parseIncidentParties(inc));
             var scopeEl = document.querySelector('input[name="incScopeType"][value="' + ((inc.ScopeType || inc.scopeType) === 'phase' ? 'phase' : 'site') + '"]'); if (scopeEl) scopeEl.checked = true;
@@ -5968,7 +5968,7 @@ window.handleSaveIncident = function(e) {
                 window.renderIncidentLog();
             }
         });
-    }).withFailureHandler(function(err) { Swal.close(); Swal.fire('ผิดพลาด', String(err), 'error'); }).saveProjectIncident({ id: rowId, projectId: pid, scopeType: scopePayload.scopeType, scopeKey: scopePayload.scopeKey, targetProjectIds: scopePayload.targetProjectIds, eventType: eventType, eventDate: eventDate, letterDate: parties.vendor.letterDate || parties.pea.letterDate || parties.customer.letterDate || '', letterNo: firstNo, caseTitle: caseTitle, title: letterTitle || caseTitle, description: document.getElementById('incDescription').value, status: document.getElementById('incStatus').value || 'open', files: urlFiles || [], partyLetters: parties }, window.currentUser.username);
+    }).withFailureHandler(function(err) { Swal.close(); Swal.fire('ผิดพลาด', String(err), 'error'); }).saveProjectIncident({ id: rowId, projectId: pid, scopeType: scopePayload.scopeType, scopeKey: scopePayload.scopeKey, targetProjectIds: scopePayload.targetProjectIds, eventType: eventType, eventDate: eventDate, letterDate: parties.vendor.letterDate || parties.pea.letterDate || parties.customer.letterDate || '', letterNo: firstNo, caseTitle: caseTitle, title: letterTitle || caseTitle, description: document.getElementById('incDescription').value, recorderName: window.rememberRecorderName((document.getElementById('incRecorder') || {}).value || ''), status: document.getElementById('incStatus').value || 'open', files: urlFiles || [], partyLetters: parties }, window.currentUser.username);
 };
 window.deleteIncidentRecord = function(id) {
     Swal.fire({ title: 'ลบรายการนี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30' }).then(function(r) {
@@ -6730,4 +6730,18 @@ window.exportIncidentLogExcel = function() {
       }).join('');
     };
 
+
+    // ===== ผู้บันทึก (ชื่อจริง): จำชื่อล่าสุดไว้เป็นค่าเริ่มต้น =====
+    window.getLastRecorderName = function() { try { return localStorage.getItem('sam_recorder_name') || ''; } catch (e) { return ''; } };
+    window.rememberRecorderName = function(v) { v = String(v || '').trim(); try { if (v) localStorage.setItem('sam_recorder_name', v); } catch (e) {} return v; };
+    (function() {
+      var orig = window.editMaintRecord;
+      if (typeof orig !== 'function') return;
+      window.editMaintRecord = function(pId, rowId) {
+        var r = orig.apply(this, arguments);
+        var m = (allData.maintenance || []).find(function(x) { return String(x.RowId || '') === String(rowId || ''); });
+        var el = document.getElementById('mRecorder'); if (el) el.value = (m && (m.RecorderName || m.recorderName)) || '';
+        return r;
+      };
+    })();
 </script>

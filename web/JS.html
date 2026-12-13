@@ -2855,7 +2855,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (r.projectIncidents) allData.projectIncidents = r.projectIncidents;
         if (r.maintenance) {
           allData.maintenance = (r.maintenance || []).map(function(m) {
-            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RowId: m.RowId || m.rowId || m.id || '' };
+            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '' };
           });
         }
         if (r.maintWorkflows) allData.maintWorkflows = r.maintWorkflows || [];
@@ -2873,7 +2873,7 @@ document.addEventListener("DOMContentLoaded", function() {
       } else {
         allData = {
           projects: r.projects || [], companies: r.companies || [], departments: r.departments || [], statuses: r.statuses || {},
-          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RowId: m.RowId || m.rowId || m.id || '' })),
+          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '' })),
           maintWorkflows: r.maintWorkflows || [],
           logs: r.logs || [], auditLogs: r.auditLogs || [], cycleOverrides: r.cycleOverrides || {}, cycleOverrideMeta: r.cycleOverrideMeta || {}, settings: r.settings || {},
           licenseTypes: r.licenseTypes || [], projectLicenses: r.projectLicenses || [], projectLicenseHistory: r.projectLicenseHistory || [], projectIncidents: r.projectIncidents || [],
@@ -7245,7 +7245,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       let todayStr = window.formatForDateInput(new Date());
       document.getElementById('mActualDateMode').value = 'single';
       window.initMaintFormActualDatePicker(todayStr);
-      document.getElementById('mRemarks').value = ''; document.getElementById('mRowId').value = window.newDraftContextId('M');
+      document.getElementById('mRemarks').value = ''; document.getElementById('mRecorder').value = window.getLastRecorderName(); document.getElementById('mRowId').value = window.newDraftContextId('M');
       window.updateMaintFormCycleInfo();
 
       let pNameStr = '';
@@ -7380,7 +7380,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
 
           let actualCycle = window.getMaintRecordBillingCycle(m, p);
           let cycleDisplay = actualCycle ? ' <span class="text-royal-600 dark:text-royal-400 bg-royal-50 dark:bg-royal-900/30 border border-royal-200 dark:border-royal-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm">ตรงกับงวดที่ ' + actualCycle + '/' + tC + '</span>' : '';
-          let wfStatusDisp = linkedWf ? ' <span class="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm"><i class="fa-solid fa-route mr-0.5"></i>' + window.esc(window.getMaintWorkflowShortStatus(linkedWf)) + '</span>' : '';
+          let recorderDisp = m.RecorderName ? ' <span class="text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-regular fa-user mr-0.5"></i>ผู้บันทึก: ' + window.esc(m.RecorderName) + '</span>' : '';
+          let wfStatusDisp = recorderDisp + (linkedWf ? ' <span class="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm"><i class="fa-solid fa-route mr-0.5"></i>' + window.esc(window.getMaintWorkflowShortStatus(linkedWf)) + '</span>' : '');
 
           let rowIdSafe = window.esc(m.RowId || '').replace(/'/g, "\\'");
           let mProjIdSafe = window.esc(m.ProjectID || p.ID).replace(/'/g, "\\'");
@@ -7894,7 +7895,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       if (!subSiteOnly && !finalFiles) { Swal.close(); return; }
       const schedVal = subSiteOnly ? actualDate : document.getElementById('mSchedDateValue').value;
       const cycleMatched = subSiteOnly ? '' : window.calcMaintCycleMatched(document.getElementById('mId').value, actualDate);
-      const data = { projectId: document.getElementById('mId').value, targetProjectIds: targetProjectIds, visitNo: document.getElementById('mVisitNo').value, scheduledDate: schedVal, actualDate: actualDate, actualDateStart: actualDateStart, remarks: (document.getElementById('mRemarks') || {}).value || '', rowId: document.getElementById('mRowId').value, cycleMatched: cycleMatched, files: finalFiles || [], userName: window.currentUser.username };
+      const data = { projectId: document.getElementById('mId').value, targetProjectIds: targetProjectIds, visitNo: document.getElementById('mVisitNo').value, scheduledDate: schedVal, actualDate: actualDate, actualDateStart: actualDateStart, remarks: (document.getElementById('mRemarks') || {}).value || '', recorderName: window.rememberRecorderName((document.getElementById('mRecorder') || {}).value || ''), rowId: document.getElementById('mRowId').value, cycleMatched: cycleMatched, files: finalFiles || [], userName: window.currentUser.username };
       google.script.run.withSuccessHandler((res) => {
         Swal.close();
         if (res && res.status === 'error') { Swal.fire('Error', res.message, 'error'); return; }

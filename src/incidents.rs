@@ -59,7 +59,7 @@ pub fn ensure_schema(conn: &Connection) -> R<()> {
     for st in incident_schema_stmts() {
         conn.execute(st, [])?;
     }
-    for col in ["party_letters TEXT DEFAULT ''", "case_title TEXT DEFAULT ''"] {
+    for col in ["party_letters TEXT DEFAULT ''", "case_title TEXT DEFAULT ''", "recorder_name TEXT DEFAULT ''"] {
         if let Err(e) = conn.execute(&format!("ALTER TABLE project_incidents ADD COLUMN {}", col), []) {
             if !e.to_string().to_lowercase().contains("duplicate column") {
                 return Err(e.into());
@@ -105,7 +105,7 @@ pub fn map_project_incident_row(
     m
 }
 
-const INCIDENT_SELECT: &str = "SELECT id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,COALESCE(case_title,''),title,description,status,files,created_by,created_at,updated_by,updated_at,COALESCE(party_letters,'') FROM project_incidents";
+const INCIDENT_SELECT: &str = "SELECT id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,COALESCE(case_title,''),title,description,status,files,created_by,created_at,updated_by,updated_at,COALESCE(party_letters,''),COALESCE(recorder_name,'') FROM project_incidents";
 
 fn scan_incident(r: &rusqlite::Row) -> rusqlite::Result<JMap> {
     let g = |i: usize| r.get::<_, Option<String>>(i).map(|o| o.unwrap_or_default());
@@ -116,6 +116,9 @@ fn scan_incident(r: &rusqlite::Row) -> rusqlite::Result<JMap> {
     let pl = g(18)?;
     row.insert("PartyLetters".into(), json!(pl));
     row.insert("partyLetters".into(), json!(pl));
+    let rn = g(19)?;
+    row.insert("RecorderName".into(), json!(rn));
+    row.insert("recorderName".into(), json!(rn));
     Ok(row)
 }
 
@@ -420,6 +423,7 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
     let mut letter_no = g(&["letterNo", "LetterNo"]);
     let mut letter_date = g(&["letterDate", "LetterDate"]);
     let description = g(&["description", "Description"]);
+    let recorder_name: String = g(&["recorderName", "RecorderName"]).trim().chars().take(120).collect();
     let mut status = g(&["status", "Status"]);
     if status.is_empty() {
         status = "open".into();
@@ -469,8 +473,8 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
     let is_new = !exists;
     if is_new {
         conn.execute(
-            "INSERT INTO project_incidents(id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,case_title,title,description,status,files,party_letters,created_by,created_at,updated_by,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            params![id, project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, user_name, now],
+            "INSERT INTO project_incidents(id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,case_title,title,description,status,files,party_letters,created_by,created_at,updated_by,updated_at,recorder_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![id, project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, user_name, now, recorder_name],
         )?;
     } else {
         let existing_pid: Option<String> = conn
@@ -483,8 +487,8 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
             _ => return Ok(denied("ไม่มีสิทธิ์")),
         }
         conn.execute(
-            "UPDATE project_incidents SET project_id=?,scope_type=?,scope_key=?,target_project_ids=?,event_type=?,event_date=?,letter_no=?,letter_date=?,case_title=?,title=?,description=?,status=?,files=?,party_letters=?,updated_by=?,updated_at=? WHERE id=?",
-            params![project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, id],
+            "UPDATE project_incidents SET project_id=?,scope_type=?,scope_key=?,target_project_ids=?,event_type=?,event_date=?,letter_no=?,letter_date=?,case_title=?,title=?,description=?,status=?,files=?,party_letters=?,updated_by=?,updated_at=?,recorder_name=? WHERE id=?",
+            params![project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, recorder_name, id],
         )?;
         let _ = crate::files::relocate_incident_files(conn, &project_id, &id);
     }

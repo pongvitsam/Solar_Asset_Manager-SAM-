@@ -342,13 +342,13 @@ pub fn list_projects(conn: &Connection) -> R<Value> {
 }
 
 pub fn list_maintenance(conn: &Connection) -> R<Value> {
-    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,'') FROM maintenance")?;
+    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,'') FROM maintenance")?;
     let mut rows = st.query([])?;
     let mut out = vec![];
     while let Some(r) = rows.next()? {
         out.push(json!({
             "ProjectID": col_str(r, 0)?, "VisitNo": col_str(r, 1)?, "ScheduledDate": col_str(r, 2)?,
-            "ActualDate": col_str(r, 3)?, "ActualDateStart": col_str(r, 8)?, "Remarks": col_str(r, 4)?,
+            "ActualDate": col_str(r, 3)?, "ActualDateStart": col_str(r, 8)?, "RecorderName": col_str(r, 9)?, "Remarks": col_str(r, 4)?,
             "RowId": col_str(r, 5)?, "Files": col_str(r, 6)?, "CycleMatched": col_str(r, 7)?,
         }));
     }
@@ -883,6 +883,7 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
         return Ok(denied("กรุณาระบุวันที่เข้าปฏิบัติงานจริง"));
     }
     let actual_date_start = g("actualDateStart").trim().to_string();
+    let recorder_name: String = g("recorderName").trim().chars().take(120).collect();
     let start_key = normalize_actual_date_key(&actual_date_start);
     let end_key = normalize_actual_date_key(&actual_date);
     if !start_key.is_empty() && !end_key.is_empty() && start_key > end_key {
@@ -906,7 +907,7 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
             }
         }
     }
-    const INS: &str = "INSERT INTO maintenance(row_id,project_id,visit_no,scheduled_date,actual_date,remarks,files,cycle_matched,actual_date_start) VALUES(?,?,?,?,?,?,?,?,?)";
+    const INS: &str = "INSERT INTO maintenance(row_id,project_id,visit_no,scheduled_date,actual_date,remarks,files,cycle_matched,actual_date_start,recorder_name) VALUES(?,?,?,?,?,?,?,?,?,?)";
 
     // Insert-new path shared by "no rowId" and "rowId not found".
     let insert_new = |base_row_id: Option<&str>| -> Res {
@@ -923,7 +924,7 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
         for (i, pid) in targets.iter().enumerate() {
             let base = base_row_id.map(|s| s.to_string()).unwrap_or_else(|| new_id("M"));
             let rid = if i > 0 { format!("{}-{}", base, i) } else { base };
-            tx.execute(INS, params![rid, pid, g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start])?;
+            tx.execute(INS, params![rid, pid, g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start, recorder_name])?;
         }
         tx.commit()?;
         log_action(conn, "บันทึกบำรุงรักษา", &format!("เพิ่มรอบ {} จำนวน {} รายการ", g("visitNo"), targets.len()), &user_name);
@@ -946,7 +947,7 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
             if i > 0 {
                 rid = format!("{}-{}", rid, i);
             }
-            tx.execute(INS, params![rid, pid, g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start])?;
+            tx.execute(INS, params![rid, pid, g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start, recorder_name])?;
         }
         tx.commit()?;
         log_action(conn, "บันทึกบำรุงรักษา", &format!("เพิ่มรอบ {} จำนวน {} รายการ", g("visitNo"), targets.len()), &user_name);
@@ -969,8 +970,8 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
         return Ok(denied(dup_msg));
     }
     let n = conn.execute(
-        "UPDATE maintenance SET visit_no=?,scheduled_date=?,actual_date=?,remarks=?,files=?,cycle_matched=?,actual_date_start=? WHERE row_id=?",
-        params![g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start, row_id],
+        "UPDATE maintenance SET visit_no=?,scheduled_date=?,actual_date=?,remarks=?,files=?,cycle_matched=?,actual_date_start=?,recorder_name=? WHERE row_id=?",
+        params![g("visitNo"), g("scheduledDate"), actual_date, g("remarks"), files, g("cycleMatched"), actual_date_start, recorder_name, row_id],
     )?;
     if n == 0 {
         return Ok(denied("ไม่พบเรคอร์ดที่จะอัปเดต"));

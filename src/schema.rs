@@ -366,6 +366,7 @@ pub fn init_schema(conn: &Connection) -> R<()> {
 pub fn migrate_schema(conn: &Connection) -> R<()> {
     add_column(conn, "ALTER TABLE projects ADD COLUMN remarks TEXT DEFAULT ''")?;
     add_column(conn, "ALTER TABLE maintenance ADD COLUMN actual_date_start TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE maintenance ADD COLUMN recorder_name TEXT DEFAULT ''")?;
     let _ = conn.execute("UPDATE license_types SET active=0 WHERE id='LT-OTHER' OR is_other=1", []);
     for (t, c) in [("project_file_meta", "disk_rel_dir TEXT DEFAULT ''"), ("project_custom_folders", "disk_rel_dir TEXT DEFAULT ''")] {
         add_column(conn, &format!("ALTER TABLE {} ADD COLUMN {}", t, c))?;
@@ -435,6 +436,7 @@ pub fn migrate_schema(conn: &Connection) -> R<()> {
     }
     add_column(conn, "ALTER TABLE project_incidents ADD COLUMN party_letters TEXT DEFAULT ''")?;
     add_column(conn, "ALTER TABLE project_incidents ADD COLUMN case_title TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE project_incidents ADD COLUMN recorder_name TEXT DEFAULT ''")?;
     let _ = conn.execute("UPDATE project_incidents SET case_title=title WHERE COALESCE(TRIM(case_title),'')='' AND COALESCE(TRIM(title),'')!=''", []);
     let _ = conn.execute_batch("CREATE INDEX IF NOT EXISTS idx_project_incidents_case ON project_incidents(project_id, case_title)");
     reconcile_incident_mock_seed(conn)?;
