@@ -140,8 +140,9 @@ pub fn delete_project_record(ctx: &Ctx, conn: &Connection, id: &str, actor: &str
         return Ok(denied("ไม่ได้ระบุรหัสโครงการ"));
     }
     let Some(user) = get_user_record(conn, actor)? else { return Ok(denied("กรุณาเข้าสู่ระบบ")) };
-    if !admin_bypass && normalize_user_role(&user.role) != "admin" {
-        return Ok(denied("เฉพาะผู้ดูแลระบบเท่านั้นที่ลบโครงการได้โดยตรง"));
+    let role = normalize_user_role(&user.role);
+    if !admin_bypass && role != "admin" && role != "editor" {
+        return Ok(denied("บัญชีนี้ไม่มีสิทธิ์ลบโครงการ"));
     }
     let Some(project) = crate::projects::get_project_by_id(conn, id)? else {
         return Ok(denied("ไม่พบข้อมูลที่ต้องการลบ"));
@@ -163,11 +164,8 @@ pub fn delete_project_record(ctx: &Ctx, conn: &Connection, id: &str, actor: &str
 }
 
 pub fn delete_project(ctx: &Ctx, conn: &Connection, id: &str, user_name: &str) -> Res {
-    let user = get_user_record(conn, user_name)?;
-    if user.map(|u| normalize_user_role(&u.role) != "admin").unwrap_or(true) {
-        return Ok(denied("เฉพาะผู้ดูแลระบบเท่านั้นที่ลบโครงการได้ — กรุณาส่งคำขอลบ"));
-    }
-    delete_project_record(ctx, conn, id, user_name, true)
+    // admin: any project; editor: only projects of their own departments (checked in delete_project_record)
+    delete_project_record(ctx, conn, id, user_name, false)
 }
 
 pub fn request_project_delete(conn: &Connection, data: &JMap, user_name: &str) -> Res {

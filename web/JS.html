@@ -75,6 +75,9 @@ window.normalizeUserRole = function(role) {
 window.isAdminUser = function() {
   return !!(window.currentUser && window.normalizeUserRole(window.currentUser.role) === 'admin');
 };
+window.canDeleteProject = function() {
+  return !!(window.currentUser && ['admin', 'editor'].indexOf(window.normalizeUserRole(window.currentUser.role)) >= 0);
+};
 window.canRequestProjectDelete = function() {
   return !!(window.currentUser && window.normalizeUserRole(window.currentUser.role) === 'editor');
 };
@@ -2232,6 +2235,7 @@ document.addEventListener("DOMContentLoaded", function() {
       return '<tr class="user-row border-b border-slate-100 dark:border-slate-700/80 cursor-pointer transition' + editingCls + '" data-username="' + window.esc(u.username) + '" data-role="' + uRole + '" onclick="window.showUserFormPanel(\'edit\', \'' + safeUsername + '\')">' +
         '<td class="px-3 py-2 font-bold text-slate-800 dark:text-white truncate max-w-[10rem]">' + window.esc(u.username) + '</td>' +
         '<td class="px-2 py-2">' + window.getUserRoleBadgeHtml(uRole) + '</td>' +
+        '<td class="px-2 py-2 font-mono text-[11px] whitespace-nowrap select-all" onclick="event.stopPropagation()">' + window.userPasswordCellHtml(u) + '</td>' +
         '<td class="px-2 py-2 text-slate-500 dark:text-slate-400 truncate max-w-[8rem] hidden sm:table-cell" title="' + deptLabel + '">' + deptLabel + '</td>' +
         '<td class="px-2 py-2 text-center">' + trackIcon + '</td>' +
         '<td class="px-2 py-2 text-right whitespace-nowrap" onclick="event.stopPropagation()">' +
@@ -2239,6 +2243,42 @@ document.addEventListener("DOMContentLoaded", function() {
           '<button type="button" onclick="window.delUser(\'' + safeUsername + '\')" class="text-rose-500 hover:text-rose-700 p-1 ml-0.5" title="ลบ"><i class="fa-solid fa-trash"></i></button>' +
         '</td>' +
       '</tr>';
+    };
+
+    window._showAllUserPw = true;
+    window.userPasswordCellHtml = function(u) {
+      var key = String((u && u.username) || '').trim().toLowerCase();
+      if (!window._showAllUserPw) return '<span class="text-slate-400">••••••••</span>';
+      var pw = window._userPasswordCache && window._userPasswordCache[key];
+      if (pw) return window.esc(pw);
+      return '<span class="text-slate-400" title="ตั้งรหัสใหม่เพื่อให้แสดงได้">— ไม่มีรหัสที่ดูได้</span>';
+    };
+    window.loadAllUserPasswords = function(done) {
+      google.script.run.withSuccessHandler(function(res) {
+        if (res && res.status === 'success') {
+          window._userPasswordCache = window._userPasswordCache || {};
+          Object.keys(res.passwords || {}).forEach(function(k) { if (res.passwords[k]) window._userPasswordCache[k] = res.passwords[k]; });
+        }
+        if (done) done();
+      }).withFailureHandler(function() { if (done) done(); }).revealAllUserPasswords(window.currentUser.username);
+    };
+    window.toggleAllUserPasswords = function() {
+      window._showAllUserPw = !window._showAllUserPw;
+      var b = document.getElementById('userPwToggleAll');
+      if (b) b.innerHTML = window._showAllUserPw ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+      window.filterUserCards();
+    };
+    window.switchUsersTab = function(tab) {
+      var isDepts = tab === 'depts';
+      var u = document.getElementById('usersTabUsers'), d = document.getElementById('usersTabDepts');
+      if (u) { u.classList.toggle('hidden', isDepts); u.classList.toggle('flex', !isDepts); }
+      if (d) { d.classList.toggle('hidden', !isDepts); d.classList.toggle('flex', isDepts); }
+      var on = 'flex-1 py-2 rounded-xl text-sm font-bold bg-royal-600 text-white shadow-sm transition';
+      var off = 'flex-1 py-2 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition';
+      var bu = document.getElementById('usersTabBtnUsers'), bd = document.getElementById('usersTabBtnDepts');
+      if (bu) bu.className = isDepts ? off : on;
+      if (bd) bd.className = isDepts ? on : off;
+      if (isDepts) { try { window.renderDeptAdminTable(); } catch (e) { console.error(e); } }
     };
 
     window._adminUsersList = [];
@@ -2263,7 +2303,7 @@ document.addEventListener("DOMContentLoaded", function() {
       });
       if (countEl) countEl.textContent = filtered.length;
       if (!filtered.length) {
-        container.innerHTML = '<tr><td colspan="5" class="text-center py-8 text-slate-400">' +
+        container.innerHTML = '<tr><td colspan="6" class="text-center py-8 text-slate-400">' +
           '<p class="font-bold text-xs">' + (q || roleF ? 'ไม่พบผู้ใช้' : 'ยังไม่มีผู้ใช้') + '</p>' +
           (q || roleF ? '' : '<button type="button" onclick="window.showUserFormPanel(\'add\')" class="mt-2 btn-primary px-3 py-1 rounded-lg text-[10px] font-bold"><i class="fa-solid fa-user-plus mr-1"></i>เพิ่ม</button>') +
           '</td></tr>';
@@ -2401,13 +2441,19 @@ document.addEventListener("DOMContentLoaded", function() {
                 window._adminUsernames[String(u.username || '').trim().toLowerCase()] = true;
                 window._adminUsersByName[String(u.username || '').trim().toLowerCase()] = u;
               });
+              window._showAllUserPw = true;
+              var pwBtn = document.getElementById('userPwToggleAll');
+              if (pwBtn) pwBtn.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
               window.renderUserCardsList(res.users || []);
+              window.loadAllUserPasswords(function() { window.filterUserCards(); });
               window.hideUserFormPanel();
               var searchEl = document.getElementById('userListSearch');
               var roleFilterEl = document.getElementById('userRoleFilter');
               if (searchEl) searchEl.value = '';
               if (roleFilterEl) roleFilterEl.value = '';
               window.showModal('usersModal');
+              if (!window._keepUsersTab) window.switchUsersTab('users');
+              window._keepUsersTab = false;
             } else {
               Swal.fire('Error', (res && res.message) || 'โหลดข้อมูลไม่สำเร็จ', 'error');
             }
@@ -2460,7 +2506,7 @@ document.addEventListener("DOMContentLoaded", function() {
           Swal.close();
           if(res && res.status === 'success') {
             window.showToast('บันทึกสำเร็จ');
-            if (uPass) delete window._userPasswordCache[userKey];
+            if (uPass) window._userPasswordCache[userKey] = uPass;
             window.hideUserFormPanel();
             window.showUsersModal();
           } else {
@@ -7905,10 +7951,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         let editBtn = window.checkAccess(window.projectDeptId(p)) ? `<button type="button" onclick="event.stopPropagation(); window.openDetail('${safePid}')" class="text-royal-500 bg-royal-50 hover:bg-royal-100 p-2 rounded-lg mr-1" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>` : '';
         let delBtn = '';
         if (window.checkAccess(window.projectDeptId(p))) {
-          if (window.isAdminUser()) {
+          if (window.canDeleteProject()) {
             delBtn = `<button type="button" onclick="event.stopPropagation(); window.deleteProj('${safePid}')" class="text-rose-500 bg-rose-50 hover:bg-rose-100 p-2 rounded-lg" title="ลบ"><i class="fa-solid fa-trash"></i></button>`;
-          } else if (window.canRequestProjectDelete()) {
-            delBtn = `<button type="button" onclick="event.stopPropagation(); window.requestDeleteProj('${safePid}')" class="text-amber-600 bg-amber-50 hover:bg-amber-100 dark:bg-amber-900/30 dark:text-amber-300 p-2 rounded-lg" title="ขอลบ"><i class="fa-solid fa-paper-plane"></i></button>`;
           }
         }
         let actionBtns = viewBtn + editBtn + delBtn;
@@ -8140,10 +8184,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
                   : '';
                 let authDelBtn = '';
                 if (window.checkAccess(phaseItems[0] && (phaseItems[0].Department || phaseItems[0].department))) {
-                  if (window.isAdminUser()) {
+                  if (window.canDeleteProject()) {
                     authDelBtn = '<button onclick="event.stopPropagation(); window.deletePhaseGroup(\'' + safePhaseName + '\')" class="text-[11px] bg-white dark:bg-slate-700 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold border border-rose-200 dark:border-slate-600 transition shadow-sm"><i class="fa-solid fa-trash mr-1"></i> ลบทั้ง' + window.getPhaseLabel() + '</button>';
-                  } else if (window.canRequestProjectDelete()) {
-                    authDelBtn = '<button onclick="event.stopPropagation(); window.requestDeletePhaseGroup(\'' + safePhaseName + '\')" class="text-[11px] bg-white dark:bg-slate-700 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-slate-600 px-3 py-1.5 rounded-lg font-bold border border-amber-200 dark:border-slate-600 transition shadow-sm"><i class="fa-solid fa-paper-plane mr-1"></i> ขอลบทั้ง' + window.getPhaseLabel() + '</button>';
                   }
                 }
 

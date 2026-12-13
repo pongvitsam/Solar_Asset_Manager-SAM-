@@ -40,9 +40,7 @@
       
       <div id="adminToolsSidebar" class="hidden mt-4 pt-4 border-t border-white/10 flex-col gap-2">
         <p class="text-[10px] text-royal-200 uppercase tracking-widest px-4 mb-1">เครื่องมือผู้ดูแลระบบ</p>
-        <button type="button" onclick="window.showUsersModal(); if(window.scheduleUserDeptSync) window.scheduleUserDeptSync('ALL');" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-users-gear w-5 text-center"></i> จัดการผู้ใช้งาน</button>
-        <button onclick="window.showProjectDeleteRequestsModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-trash-can w-5 text-center"></i> คำขอลบโครงการ <span id="projDelReqBadge" class="hidden ml-auto min-w-[1.25rem] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold inline-flex items-center justify-center">0</span></button>
-        <button onclick="window.showDeptModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-sitemap w-5 text-center"></i> จัดการแผนก</button>
+        <button type="button" onclick="window.showUsersModal(); if(window.scheduleUserDeptSync) window.scheduleUserDeptSync('ALL');" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-users-gear w-5 text-center"></i> จัดการผู้ใช้งานและแผนก</button>
         <button onclick="window.showBannerSettings()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-bullhorn w-5 text-center"></i> ตั้งค่าประกาศ (Banner)</button>
         <button onclick="window.showSystemStatusModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-server w-5 text-center"></i> สถานะระบบ</button>
         <button id="btnAdminNotify" onclick="window.showNotificationSettingsModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5 hidden"><i class="fa-solid fa-bell w-5 text-center"></i> ตั้งค่าแจ้งเตือน</button>
@@ -848,7 +846,7 @@
   </div>
 
   <div id="usersModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[150] p-3">
-    <div class="glass-panel p-4 sm:p-5 rounded-2xl w-full max-w-3xl shadow-2xl max-h-[85vh] flex flex-col">
+    <div class="glass-panel p-4 sm:p-5 rounded-2xl w-full max-w-5xl shadow-2xl max-h-[90vh] flex flex-col">
       <div class="flex justify-between items-center gap-2 mb-3 border-b border-slate-100 dark:border-slate-700 pb-3 shrink-0">
         <h2 class="text-base sm:text-lg font-bold text-royal-900 dark:text-white flex items-center gap-2 min-w-0">
           <i class="fa-solid fa-users-gear text-royal-500 shrink-0"></i>
@@ -858,6 +856,11 @@
         <button type="button" onclick="window.closeModal('usersModal')" class="text-slate-400 hover:text-rose-500 text-2xl shrink-0 leading-none"><i class="fa-solid fa-xmark"></i></button>
       </div>
 
+      <div class="flex gap-2 mb-3 shrink-0">
+        <button type="button" id="usersTabBtnUsers" onclick="window.switchUsersTab('users')" class="flex-1 py-2 rounded-xl text-sm font-bold bg-royal-600 text-white shadow-sm transition"><i class="fa-solid fa-users mr-1.5"></i>ผู้ใช้งาน</button>
+        <button type="button" id="usersTabBtnDepts" onclick="window.switchUsersTab('depts')" class="flex-1 py-2 rounded-xl text-sm font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 transition"><i class="fa-solid fa-sitemap mr-1.5"></i>แผนก</button>
+      </div>
+      <div id="usersTabUsers" class="flex flex-col flex-1 min-h-0">
       <div class="flex flex-wrap items-center gap-2 mb-3 shrink-0">
         <div class="relative flex-1 min-w-[140px]">
           <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none"></i>
@@ -926,15 +929,61 @@
             <tr>
               <th class="px-3 py-2">ผู้ใช้</th>
               <th class="px-2 py-2 w-20">สิทธิ์</th>
+              <th class="px-2 py-2">รหัสผ่าน <button type="button" id="userPwToggleAll" onclick="window.toggleAllUserPasswords()" class="ml-1 normal-case text-royal-600 hover:text-royal-800 font-bold" title="แสดง/ซ่อนรหัสผ่านทุกคน"><i class="fa-solid fa-eye-slash"></i></button></th>
               <th class="px-2 py-2 hidden sm:table-cell">แผนก</th>
               <th class="px-2 py-2 w-16 text-center">แจ้ง</th>
               <th class="px-2 py-2 w-16 text-right"></th>
             </tr>
           </thead>
           <tbody id="userCardsList">
-            <tr><td colspan="5" class="text-center text-slate-400 py-8 font-bold">กำลังโหลด...</td></tr>
+            <tr><td colspan="6" class="text-center text-slate-400 py-8 font-bold">กำลังโหลด...</td></tr>
           </tbody>
         </table>
+      </div>
+      </div>
+      <div id="usersTabDepts" class="hidden flex-col flex-1 min-h-0 overflow-y-auto">
+      <p class="text-xs text-slate-500 mb-4 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700"><i class="fa-solid fa-circle-info mr-1 text-royal-500"></i> รหัสแผนก (Code) ใช้ใน path ไฟล์ local</p>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner">
+        <input type="text" id="newDeptCode" class="w-full p-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="รหัสแผนก (เช่น EMD1)">
+        <input type="text" id="newDept" class="w-full p-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ชื่อแผนก...">
+        <input type="text" id="newDeptNotes" class="w-full p-3 text-xs border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-slate-300 outline-none focus:border-royal-500 md:col-span-2" placeholder="หมายเหตุ (ถ้ามี)">
+        <button type="button" onclick="window.addDept()" class="btn-primary w-full py-3 rounded-xl text-sm font-bold shadow-md md:col-span-2">เพิ่มแผนก</button>
+      </div>
+      <div class="flex flex-1 min-h-0 gap-4 flex-col md:flex-row overflow-hidden">
+        <div class="flex-1 flex flex-col min-w-0 min-h-[12rem] md:min-h-0">
+          <input type="text" id="deptSearch" oninput="window.renderDeptAdminTable()" class="w-full p-3 mb-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ค้นหาแผนก (รหัส / ชื่อ)...">
+          <div id="deptList" class="flex-1 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-2xl bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-300 shadow-sm"></div>
+        </div>
+        <div id="deptDetailPanel" class="hidden md:flex w-full md:w-72 lg:w-80 shrink-0 flex-col border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
+          <div id="deptDetailEmpty" class="flex-1 flex items-center justify-center text-slate-400 text-xs p-6 text-center">
+            <p><i class="fa-solid fa-hand-pointer text-2xl mb-2 block opacity-50"></i>เลือกแผนกจากรายการ<br>เพื่อดู/แก้ไขรายละเอียด</p>
+          </div>
+          <div id="deptDetailForm" class="hidden flex-1 flex flex-col overflow-y-auto p-4 space-y-3 text-sm">
+            <div class="flex justify-between items-start gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
+              <span id="deptDetailCode" class="font-mono font-bold text-royal-600 dark:text-royal-400 text-xs"></span>
+              <span id="deptDetailStatus"></span>
+            </div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ชื่อแผนก</label><input type="text" id="deptDetailName" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ชื่อย่อ</label><input type="text" id="deptDetailShortName" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">หมายเหตุ</label><textarea id="deptDetailNotes" rows="2" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs resize-none"></textarea></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ผู้ติดต่อ</label><input type="text" id="deptDetailContact" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">โทรศัพท์</label><input type="text" id="deptDetailPhone" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">อีเมล</label><input type="email" id="deptDetailEmail" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">อีเมลแจ้งเตือน (คั่นด้วย comma)</label><input type="text" id="deptDetailNotifyEmails" placeholder="เว้นว่าง = ใช้อีเมลด้านบน" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs font-mono"></div>
+            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">Webhook แจ้งเตือน (LINE/n8n)</label><input type="text" id="deptDetailNotifyWebhook" placeholder="https://..." class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs font-mono"></div>
+            <label class="flex items-center gap-2 cursor-pointer text-xs font-bold"><input type="checkbox" id="deptDetailActive" class="w-4 h-4 rounded border-slate-300 text-royal-600 focus:ring-royal-500"> เปิดใช้งาน</label>
+            <div id="deptDetailUsage" class="text-xs bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
+              <span class="font-bold text-slate-600 dark:text-slate-300"><i class="fa-solid fa-chart-simple mr-1"></i>การใช้งาน:</span>
+              <span id="deptDetailUsageText" class="text-slate-500">กำลังโหลด...</span>
+            </div>
+            <div class="flex gap-2 pt-2 mt-auto">
+              <button type="button" onclick="window.saveDeptDetail()" class="flex-1 btn-primary py-2.5 rounded-xl text-xs font-bold">บันทึก</button>
+              <button type="button" onclick="window.delDeptFromDetail()" class="px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 hover:bg-rose-100"><i class="fa-solid fa-trash"></i></button>
+            </div>
+            <button type="button" onclick="window.closeDeptDetailMobile()" class="md:hidden w-full py-2 text-xs text-slate-500 font-bold">← กลับรายการ</button>
+          </div>
+        </div>
+      </div>
       </div>
     </div>
   </div>
@@ -1372,55 +1421,6 @@
         <a id="mapAerialGoogleLink" href="#" target="_blank" rel="noopener noreferrer" class="text-xs font-bold bg-white dark:bg-slate-700 text-sky-700 dark:text-sky-300 border border-sky-200 dark:border-sky-700 hover:bg-sky-50 dark:hover:bg-slate-600 px-4 py-2.5 rounded-xl transition"><i class="fa-solid fa-up-right-from-square mr-1"></i> เปิดใน Google Maps</a>
         <button type="button" onclick="window.closeMapAerialModal()" class="text-xs font-bold bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 px-4 py-2.5 rounded-xl transition">ปิด</button>
       </div>
-    </div>
-  </div>
-
-  <div id="deptModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[100] p-4">
-    <div class="glass-panel p-6 md:p-8 rounded-3xl w-full max-w-5xl max-h-[92vh] flex flex-col shadow-2xl">
-      <h2 class="text-xl font-bold mb-2 text-royal-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-sitemap text-royal-500"></i> จัดการแผนก</h2>
-      <p class="text-xs text-slate-500 mb-4 bg-slate-50 dark:bg-slate-800/50 p-3 rounded-xl border border-slate-200 dark:border-slate-700"><i class="fa-solid fa-circle-info mr-1 text-royal-500"></i> รหัสแผนก (Code) ใช้ใน path ไฟล์ local</p>
-      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4 bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner">
-        <input type="text" id="newDeptCode" class="w-full p-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="รหัสแผนก (เช่น EMD1)">
-        <input type="text" id="newDept" class="w-full p-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ชื่อแผนก...">
-        <input type="text" id="newDeptNotes" class="w-full p-3 text-xs border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-slate-300 outline-none focus:border-royal-500 md:col-span-2" placeholder="หมายเหตุ (ถ้ามี)">
-        <button type="button" onclick="window.addDept()" class="btn-primary w-full py-3 rounded-xl text-sm font-bold shadow-md md:col-span-2">เพิ่มแผนก</button>
-      </div>
-      <div class="flex flex-1 min-h-0 gap-4 flex-col md:flex-row overflow-hidden">
-        <div class="flex-1 flex flex-col min-w-0 min-h-[12rem] md:min-h-0">
-          <input type="text" id="deptSearch" oninput="window.renderDeptAdminTable()" class="w-full p-3 mb-3 text-sm border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ค้นหาแผนก (รหัส / ชื่อ)...">
-          <div id="deptList" class="flex-1 overflow-y-auto border border-slate-200 dark:border-slate-700 rounded-2xl bg-white dark:bg-slate-800 text-sm text-slate-700 dark:text-slate-300 shadow-sm"></div>
-        </div>
-        <div id="deptDetailPanel" class="hidden md:flex w-full md:w-72 lg:w-80 shrink-0 flex-col border border-slate-200 dark:border-slate-700 rounded-2xl bg-slate-50 dark:bg-slate-900/40 overflow-hidden">
-          <div id="deptDetailEmpty" class="flex-1 flex items-center justify-center text-slate-400 text-xs p-6 text-center">
-            <p><i class="fa-solid fa-hand-pointer text-2xl mb-2 block opacity-50"></i>เลือกแผนกจากรายการ<br>เพื่อดู/แก้ไขรายละเอียด</p>
-          </div>
-          <div id="deptDetailForm" class="hidden flex-1 flex flex-col overflow-y-auto p-4 space-y-3 text-sm">
-            <div class="flex justify-between items-start gap-2 border-b border-slate-200 dark:border-slate-700 pb-3">
-              <span id="deptDetailCode" class="font-mono font-bold text-royal-600 dark:text-royal-400 text-xs"></span>
-              <span id="deptDetailStatus"></span>
-            </div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ชื่อแผนก</label><input type="text" id="deptDetailName" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ชื่อย่อ</label><input type="text" id="deptDetailShortName" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">หมายเหตุ</label><textarea id="deptDetailNotes" rows="2" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs resize-none"></textarea></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">ผู้ติดต่อ</label><input type="text" id="deptDetailContact" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">โทรศัพท์</label><input type="text" id="deptDetailPhone" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">อีเมล</label><input type="email" id="deptDetailEmail" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">อีเมลแจ้งเตือน (คั่นด้วย comma)</label><input type="text" id="deptDetailNotifyEmails" placeholder="เว้นว่าง = ใช้อีเมลด้านบน" class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs font-mono"></div>
-            <div><label class="font-bold block mb-1 text-[10px] uppercase tracking-wide text-slate-500">Webhook แจ้งเตือน (LINE/n8n)</label><input type="text" id="deptDetailNotifyWebhook" placeholder="https://..." class="w-full p-2.5 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-xs font-mono"></div>
-            <label class="flex items-center gap-2 cursor-pointer text-xs font-bold"><input type="checkbox" id="deptDetailActive" class="w-4 h-4 rounded border-slate-300 text-royal-600 focus:ring-royal-500"> เปิดใช้งาน</label>
-            <div id="deptDetailUsage" class="text-xs bg-white dark:bg-slate-800 p-3 rounded-xl border border-slate-200 dark:border-slate-700">
-              <span class="font-bold text-slate-600 dark:text-slate-300"><i class="fa-solid fa-chart-simple mr-1"></i>การใช้งาน:</span>
-              <span id="deptDetailUsageText" class="text-slate-500">กำลังโหลด...</span>
-            </div>
-            <div class="flex gap-2 pt-2 mt-auto">
-              <button type="button" onclick="window.saveDeptDetail()" class="flex-1 btn-primary py-2.5 rounded-xl text-xs font-bold">บันทึก</button>
-              <button type="button" onclick="window.delDeptFromDetail()" class="px-3 py-2.5 rounded-xl text-xs font-bold text-rose-600 bg-rose-50 dark:bg-rose-900/30 border border-rose-200 dark:border-rose-800 hover:bg-rose-100"><i class="fa-solid fa-trash"></i></button>
-            </div>
-            <button type="button" onclick="window.closeDeptDetailMobile()" class="md:hidden w-full py-2 text-xs text-slate-500 font-bold">← กลับรายการ</button>
-          </div>
-        </div>
-      </div>
-      <button type="button" onclick="window.closeModal('deptModal')" class="mt-4 w-full bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-600 py-3 rounded-xl text-sm font-bold transition">ปิดหน้าต่าง</button>
     </div>
   </div>
 

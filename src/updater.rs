@@ -422,11 +422,11 @@ mod tests {
     use super::*;
     #[test]
     fn versions() {
-        assert!(is_newer("v2.0.1", "2.0.0"));
+        assert!(is_newer("v1.0.1", "1.0.0"));
         assert!(is_newer("2.10.0", "2.9.9"));
-        assert!(!is_newer("2.0.0", "2.0.0"));
-        assert!(!is_newer("1.9.9", "2.0.0"));
-        assert!(!is_newer("garbage", "2.0.0"));
+        assert!(!is_newer("1.0.0", "1.0.0"));
+        assert!(!is_newer("0.9.9", "1.0.0"));
+        assert!(!is_newer("garbage", "1.0.0"));
     }
     #[test]
     fn sums() {

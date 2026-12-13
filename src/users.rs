@@ -13,6 +13,7 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
         "getAdminUsersData" => Some(get_admin_users_data(ctx, &arg_str(args, 0))),
         "adminSaveUser" => Some(admin_save_user(ctx, &arg_map(args, 0), &arg_str(args, 1))),
         "adminDeleteUser" => Some(admin_delete_user(ctx, &arg_str(args, 0), &arg_str(args, 1))),
+        "revealAllUserPasswords" => Some(reveal_all_user_passwords(ctx, &arg_str(args, 0))),
         "revealUserPassword" => Some(reveal_user_password(ctx, &arg_str(args, 0), &arg_str(args, 1))),
         "updateSystemSettings" => {
             let banner_color_provided = args.len() >= 6 && matches!(args[5], Value::String(_) | Value::Null);
@@ -209,6 +210,26 @@ pub fn reveal_user_password(ctx: &Ctx, username: &str, requesting_user: &str) ->
     log_action(&conn, "USER_PASSWORD_REVEAL", &format!("เปิดดูรหัส: {}", target), requesting_user);
     log_audit_record(&conn, requesting_user, "USER", &target, "REVEAL_PASSWORD", "");
     Ok(json!({"status":"success","password":vault_decrypt(&pass_view, &secret)}))
+}
+
+/// Admin-only: every user's viewable password in one call (username -> password; "" when none stored).
+pub fn reveal_all_user_passwords(ctx: &Ctx, requesting_user: &str) -> Res {
+    let conn = ctx.db()?;
+    if let Err(d) = require_admin_user(ctx, &conn, requesting_user)? {
+        return Ok(d);
+    }
+    let secret = vault_secret(&conn)?;
+    let mut stmt = conn.prepare("SELECT username, COALESCE(password_view,'') FROM users ORDER BY lower(username)")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut map = serde_json::Map::new();
+    for r in rows {
+        let (u, v) = r?;
+        let pw = if v.trim().is_empty() { String::new() } else { vault_decrypt(&v, &secret) };
+        map.insert(u.to_lowercase(), Value::String(pw));
+    }
+    log_action(&conn, "USER_PASSWORD_REVEAL", "เปิดดูรหัสผ่านผู้ใช้ทั้งหมด", requesting_user);
+    log_audit_record(&conn, requesting_user, "USER", "*", "REVEAL_ALL_PASSWORDS", "");
+    Ok(json!({"status":"success","passwords":Value::Object(map)}))
 }
 
 fn is_hex_color(s: &str) -> bool {

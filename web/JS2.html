@@ -2444,8 +2444,8 @@ window.handleEditProject = async function(e) {
     };
 
     window.deleteProjByIds = function(ids) {
-      if (!window.isAdminUser()) {
-        Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลระบบเท่านั้นที่ลบโครงการได้ — กรุณาใช้ปุ่มขอลบ', 'warning');
+      if (!window.canDeleteProject()) {
+        Swal.fire('ไม่มีสิทธิ์', 'บัญชีนี้ไม่มีสิทธิ์ลบโครงการ', 'warning');
         return;
       }
       ids = (ids || []).map(function(x) { return String(x || '').trim(); }).filter(Boolean);
@@ -2501,8 +2501,8 @@ window.handleEditProject = async function(e) {
     };
 
     window.deletePhaseGroup = function(phaseName) {
-      if (!window.isAdminUser()) {
-        Swal.fire('ไม่มีสิทธิ์', 'เฉพาะผู้ดูแลระบบเท่านั้นที่ลบโครงการได้ — กรุณาใช้ปุ่มขอลบ', 'warning');
+      if (!window.canDeleteProject()) {
+        Swal.fire('ไม่มีสิทธิ์', 'บัญชีนี้ไม่มีสิทธิ์ลบโครงการ', 'warning');
         return;
       }
       var ids = window.collectProjectIdsByPhase(phaseName);
@@ -3533,7 +3533,11 @@ window.handleEditProject = async function(e) {
       } catch (e) {
         console.error('showDeptModal render failed:', e);
       }
-      window.showModal('deptModal');
+      var um = document.getElementById('usersModal');
+      if (um && !um.classList.contains('hidden')) { window.switchUsersTab('depts'); return; }
+      window._keepUsersTab = true;
+      window.showUsersModal();
+      setTimeout(function() { window.switchUsersTab('depts'); }, 400);
     };
 
     window.showAddModal = function() {
