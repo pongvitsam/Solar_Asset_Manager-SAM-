@@ -687,7 +687,7 @@
             </div>
             <div class="md:col-span-2">
               <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ปี พ.ศ. ที่เกิดเหตุ</label>
-              <select id="incYearFilter" onchange="window.incResetPageAndRender()" class="w-full px-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold outline-none cursor-pointer dark:text-white"><option value="all">ทุกปี</option></select>
+              <select id="incYearFilter" onchange="window.incResetPageAndRender()" class="w-full px-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold outline-none cursor-pointer dark:text-white"><option value="all">ทุกปี (ตลอดสัญญา)</option></select>
             </div>
             <div class="md:col-span-2">
               <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">สถานะ</label>
@@ -700,6 +700,7 @@
               </select>
             </div>
           </div>
+          <div id="incViewBar" class="inc-viewbar"></div>
           <div id="incStatusBanner" class="text-xs font-bold text-slate-500 dark:text-slate-400 min-h-[20px]"></div>
           <div id="incidentTimeline" class="flex flex-col gap-3 min-h-[200px]"></div>
           <div id="incPagination" class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-700">
@@ -1286,6 +1287,23 @@
     @keyframes updind{0%{margin-left:-35%}100%{margin-left:100%}}
     .upd-note{font-size:.72rem;opacity:.75;margin-top:.5rem;line-height:1.5}
     .upd-err{font-size:.78rem;color:#e11d48;font-weight:700;margin-top:.5rem}
+  </style>
+
+
+  <style>
+    .inc-viewbar{display:flex;flex-wrap:wrap;gap:.6rem 1rem;align-items:center}
+    .inc-seg{display:inline-flex;border:1px solid rgba(148,163,184,.45);border-radius:.8rem;overflow:hidden}
+    .inc-seg button{padding:.45rem .8rem;font-size:.75rem;font-weight:800;background:transparent;color:inherit;opacity:.7;cursor:pointer}
+    .inc-seg button.on{background:#7c3aed;color:#fff;opacity:1}
+    .inc-viewbar label{font-size:.65rem;font-weight:800;text-transform:uppercase;opacity:.6;margin-right:.35rem}
+    .inc-viewbar select{padding:.4rem .6rem;border-radius:.7rem;border:1px solid rgba(148,163,184,.45);background:transparent;color:inherit;font-weight:700;font-size:.78rem;max-width:22rem}
+    .inc-loc{display:inline-block;font-size:.65rem;font-weight:800;padding:.1rem .5rem;border-radius:999px;background:rgba(37,99,235,.13);color:#2563eb;white-space:nowrap}
+    .inc-loc.all{background:rgba(124,58,237,.14);color:#7c3aed}
+    .inc-yr{display:inline-block;font-size:.65rem;font-weight:800;padding:.1rem .45rem;border-radius:.5rem;background:rgba(148,163,184,.2);margin-left:.3rem}
+    .inc-tl-year{font-weight:900;font-size:.85rem;padding:.55rem .9rem;background:rgba(124,58,237,.1);color:#7c3aed;border-radius:.8rem;margin-top:.4rem}
+    .inc-tl-row{display:grid;grid-template-columns:6.5rem 1fr auto;gap:.6rem;align-items:center;width:100%;text-align:left;padding:.6rem .9rem;border-radius:.8rem;border:1px solid rgba(148,163,184,.3);cursor:pointer;background:transparent;color:inherit}
+    .inc-tl-row:hover{background:rgba(124,58,237,.07);border-color:#7c3aed}
+    @media(max-width:640px){.inc-tl-row{grid-template-columns:1fr}}
   </style>
 
   <div id="systemStatusModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[150] p-4">

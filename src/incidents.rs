@@ -321,9 +321,23 @@ pub fn search_project_incidents(conn: &Connection, data: &JMap, user_name: &str)
         }
         if !q.is_empty() {
             let text = incident_search_text(&row);
-            let company = to_string(&any_first(p, &["Company", "company"])).to_lowercase();
-            let proj_name = to_string(&any_first(p, &["ProjectName", "projectName", "ShortName", "shortName"])).to_lowercase();
-            if !text.contains(&q) && !company.contains(&q) && !proj_name.contains(&q) {
+            // Nationwide incidents cover many branches (TargetProjectIds): search every branch's names,
+            // not just the primary project, so a location name finds the incident.
+            let tids = gs("TargetProjectIds");
+            let mut hit = text.contains(&q);
+            if !hit {
+                let targets = tids.split(',').filter_map(|t| proj_map.get(t.trim()));
+                'search: for pp in std::iter::once(p).chain(targets) {
+                    for k in ["Company", "ProjectName", "ShortName", "MainProjectName", "Phase", "Region"] {
+                        let v = to_string(&any_first(pp, &[k, &k.to_lowercase(), &format!("{}{}", k[..1].to_lowercase(), &k[1..])]));
+                        if !v.is_empty() && v.to_lowercase().contains(&q) {
+                            hit = true;
+                            break 'search;
+                        }
+                    }
+                }
+            }
+            if !hit {
                 continue;
             }
         }
