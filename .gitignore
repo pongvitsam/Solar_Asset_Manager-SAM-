@@ -4,3 +4,8 @@ data.sqlite*
 uploads/
 backups/
 logs/
+
+# never commit secrets
+server.env
+*.env
+!server.env.example
