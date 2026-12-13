@@ -4,7 +4,7 @@ use crate::config::{APP_VERSION, MAX_BODY};
 use crate::state::{App, Ctx};
 use axum::{
     body::Bytes,
-    extract::{Query, State},
+    extract::{Path as AxPath, Query, State},
     http::{header, HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -89,6 +89,38 @@ pub async fn manifest() -> Response {
 pub async fn favicon() -> Response {
     text("image/svg+xml", "public, max-age=86400", FAVICON.to_string())
 }
+/// Third-party UI libraries (SweetAlert2, flatpickr, Leaflet, Chart.js, SheetJS, html2pdf, Font Awesome,
+/// Prompt font, province map) are bundled so the UI works on an intranet with no internet access.
+static VENDOR: include_dir::Dir<'static> = include_dir::include_dir!("$CARGO_MANIFEST_DIR/web/vendor");
+
+fn vendor_mime(path: &str) -> &'static str {
+    match path.rsplit('.').next().unwrap_or("") {
+        "js" => "application/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "woff2" => "font/woff2",
+        "png" => "image/png",
+        "json" | "geojson" => "application/json; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+pub async fn vendor(AxPath(path): AxPath<String>) -> Response {
+    if path.contains("..") || path.contains('\\') || path.starts_with('/') {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let mut data: Option<Vec<u8>> = None;
+    if let Ok(dir) = std::env::var("WEB_DIR") {
+        data = std::fs::read(std::path::Path::new(&dir).join("vendor").join(&path)).ok();
+    }
+    if data.is_none() {
+        data = VENDOR.get_file(&path).map(|f| f.contents().to_vec());
+    }
+    match data {
+        Some(b) => ([(header::CONTENT_TYPE, vendor_mime(&path)), (header::CACHE_CONTROL, "public, max-age=604800")], b).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 pub async fn tailwind() -> Response {
     text("text/css; charset=utf-8", "no-cache", asset("tailwind.css", TAILWIND))
 }

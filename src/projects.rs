@@ -574,9 +574,10 @@ pub fn save_project_bulk(ctx: &Ctx, conn: &Connection, mut projects: Vec<JMap>) 
         return Ok(denied("ไม่มีข้อมูลโครงการ"));
     }
     let user_name = first_str(&projects[0], &["userName"]);
-    if let Err(d) = require_mutating_user(ctx, conn, &user_name)? {
-        return Ok(d);
-    }
+    let user = match require_mutating_user(ctx, conn, &user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
     let tx = conn.unchecked_transaction()?;
     let mut relocate: Vec<(String, String)> = vec![];
     {
@@ -593,6 +594,11 @@ pub fn save_project_bulk(ctx: &Ctx, conn: &Connection, mut projects: Vec<JMap>) 
                 .optional()?
                 .unwrap_or_default();
             let dept_changed = !old_dept_id.is_empty() && !dept_id.is_empty() && old_dept_id.trim() != dept_id;
+            for d in [old_dept_id.trim(), dept_id.trim()] {
+                if !d.is_empty() && !crate::departments::user_can_edit_project_dept(Some(&user), d) {
+                    return Ok(denied("ไม่มีสิทธิ์แก้ไขข้อมูลของแผนกนี้"));
+                }
+            }
             let new_start = normalize_project_start_date(&first_str(p, &["StartDate", "startDate"]));
             clear_cycle_overrides_on_start_date_change(&tx, &[id.clone()], &new_start)?;
             let s = |keys: &[&str]| first_str(p, keys);
@@ -871,11 +877,46 @@ fn target_ids(data: &JMap) -> Vec<String> {
     t
 }
 
+/// Editors may only touch maintenance records of projects in their own departments (admins: all).
+/// Unknown project ids are skipped here; the callers report "not found" themselves.
+fn deny_if_not_dept_editor(conn: &Connection, user: &crate::state::UserRecord, project_ids: &[String]) -> R<Option<Value>> {
+    for pid in project_ids {
+        if let Some(p) = get_project_by_id(conn, pid)? {
+            let dept = crate::departments::project_dept_id(&p);
+            if !crate::departments::user_can_edit_project_dept(Some(user), &dept) {
+                return Ok(Some(denied("ไม่มีสิทธิ์แก้ไขข้อมูลของแผนกนี้")));
+            }
+        }
+    }
+    Ok(None)
+}
+
 pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Res {
     let g = |k: &str| data.get(k).map(to_string).unwrap_or_default();
     let user_name = g("userName");
-    if let Err(d) = require_mutating_user(ctx, conn, &user_name)? {
-        return Ok(d);
+    let user = match require_mutating_user(ctx, conn, &user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    {
+        let mut ids = target_ids(data);
+        let pid = g("projectId").trim().to_string();
+        if !pid.is_empty() && !ids.contains(&pid) {
+            ids.push(pid);
+        }
+        let rid = g("rowId").trim().to_string();
+        if !rid.is_empty() {
+            let owner: Option<String> = conn.query_row("SELECT project_id FROM maintenance WHERE row_id=?", params![rid], |r| col_str(r, 0)).optional()?;
+            if let Some(o) = owner {
+                let o = o.trim().to_string();
+                if !o.is_empty() && !ids.contains(&o) {
+                    ids.push(o);
+                }
+            }
+        }
+        if let Some(d) = deny_if_not_dept_editor(conn, &user, &ids)? {
+            return Ok(d);
+        }
     }
     let dup_msg = "วันเข้าปฏิบัติงานนี้มีการบันทึกไว้แล้ว ไม่สามารถบันทึกซ้ำได้";
     let actual_date = g("actualDate");
@@ -983,12 +1024,19 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
 }
 
 pub fn delete_maintenance_visit(ctx: &Ctx, conn: &Connection, row_id: &str, p_id: &str, visit_no: &str, user_name: &str) -> Res {
-    if let Err(d) = require_mutating_user(ctx, conn, user_name)? {
-        return Ok(d);
-    }
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
     let row_id = row_id.trim();
     if row_id.is_empty() {
         return Ok(denied("ไม่ได้ระบุ RowId"));
+    }
+    let owner: Option<String> = conn.query_row("SELECT project_id FROM maintenance WHERE row_id=?", params![row_id], |r| col_str(r, 0)).optional()?;
+    if let Some(o) = owner {
+        if let Some(d) = deny_if_not_dept_editor(conn, &user, &[o.trim().to_string()])? {
+            return Ok(d);
+        }
     }
     let n = conn.execute("DELETE FROM maintenance WHERE row_id=?", params![row_id])?;
     if n == 0 {
@@ -1001,12 +1049,16 @@ pub fn delete_maintenance_visit(ctx: &Ctx, conn: &Connection, row_id: &str, p_id
 // ------------------------------------------------------------------ cycle overrides / phase
 
 pub fn update_cycle_offset(ctx: &Ctx, conn: &Connection, project_id: &str, offset_raw: &Value, user_name: &str, cycle_display_raw: &Value, cycle_from_raw: &Value) -> Res {
-    if let Err(d) = require_mutating_user(ctx, conn, user_name)? {
-        return Ok(d);
-    }
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
     let project_id = project_id.trim();
     if project_id.is_empty() {
         return Ok(denied("ไม่ได้ระบุรหัสโครงการ"));
+    }
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &[project_id.to_string()])? {
+        return Ok(d);
     }
     let offset = to_int(offset_raw).clamp(-1200, 1200);
     let cycle_display = to_int(cycle_display_raw);
@@ -1068,7 +1120,12 @@ pub fn exec_update_projects_phase(conn: &Connection, ids: &[String], phase: &str
 }
 
 pub fn update_projects_phase_bulk(ctx: &Ctx, conn: &Connection, target_phase: &str, checked: &[String], unchecked: &[String], user_name: &str) -> Res {
-    if let Err(d) = require_mutating_user(ctx, conn, user_name)? {
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    let all_ids: Vec<String> = checked.iter().chain(unchecked.iter()).cloned().collect();
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &all_ids)? {
         return Ok(d);
     }
     let tx = conn.unchecked_transaction()?;

@@ -2773,7 +2773,7 @@ window.handleEditProject = async function(e) {
       mapBoundaryLoading = true;
       var statusEl = document.getElementById('mapStatusBar');
       if (statusEl && !statusEl.textContent) statusEl.textContent = 'กำลังโหลดขอบเขตจังหวัด/เขต กฟภ....';
-      fetch('https://cdn.jsdelivr.net/gh/Theppong/OpenGISData-Thailand@master/provinces.geojson')
+      fetch('/vendor/provinces.geojson')
         .then(function(res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
           return res.json();

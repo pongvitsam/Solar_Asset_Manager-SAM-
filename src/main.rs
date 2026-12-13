@@ -156,6 +156,7 @@ pub async fn serve(app: Arc<state::App>, shutdown: impl std::future::Future<Outp
         .route("/manifest.json", get(web::manifest))
         .route("/favicon.ico", get(web::favicon))
         .route("/tailwind.css", get(web::tailwind))
+        .route("/vendor/{*path}", get(web::vendor))
         .route("/sw.js", get(web::service_worker))
         .route("/healthz", get(web::healthz))
         .route("/rpc", post(web::rpc))
