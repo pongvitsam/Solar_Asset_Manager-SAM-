@@ -6003,4 +6003,192 @@ window.exportIncidentLogExcel = function() {
     }).withFailureHandler(function(err) { Swal.close(); Swal.fire('ผิดพลาด', String(err), 'error'); }).searchProjectIncidents(payload, window.currentUser.username);
 };
 
+
+    // ===== ฟอร์มผู้ใช้แบบใหม่ (ใช้ง่ายขึ้น) — override ฟังก์ชันเดิมใน JS.html =====
+    window._ufRole = function() { return window.normalizeUserRole((document.getElementById('uRole') || {}).value || 'editor'); };
+
+    window.setUserRolePill = function(role) {
+      role = window.normalizeUserRole(role || 'editor');
+      var roleEl = document.getElementById('uRole');
+      if (roleEl) roleEl.value = role;
+      document.querySelectorAll('#userFormPanel .user-role-pill').forEach(function(btn) {
+        btn.classList.toggle('on', btn.getAttribute('data-role') === role);
+      });
+      window.onUserRoleChange();
+    };
+
+    window.renderUserDeptDropdown = function(selected) {
+      var box = document.getElementById('uDeptsBox');
+      if (!box) return;
+      var raw = String(selected == null ? '' : selected).trim();
+      var isAll = raw.toLowerCase() === 'all';
+      var picked = isAll ? [] : raw.split(',').map(function(s) { var t = s.trim(); return window.DeptRegistry.resolveId(t) || t; }).filter(Boolean);
+      var list = (window.DeptRegistry.allList() || []).filter(function(d) { return d && d.id && (d.active !== false || picked.indexOf(d.id) >= 0); });
+      picked.forEach(function(id) { if (!list.some(function(d) { return d.id === id; })) list.push({ id: id, name: id }); });
+      var html = '<label class="uf-dept all"><input type="checkbox" id="ufDeptAll"' + (isAll ? ' checked' : '') + ' onchange="window.onUfDeptAllChange()"><span>ทุกแผนก <small style="font-weight:400;opacity:.65">(รวมแผนกที่เพิ่มภายหลัง)</small></span></label>';
+      list.forEach(function(d) {
+        var label = window.DeptRegistry.getLabel(d.id) || d.name || d.code || d.id;
+        html += '<label class="uf-dept"><input type="checkbox" class="uf-dept-cb" value="' + window.esc(d.id) + '"' + (picked.indexOf(d.id) >= 0 ? ' checked' : '') + (isAll ? ' disabled' : '') + ' onchange="window.updateUfDeptCount()"><span>' + window.esc(label) + '</span></label>';
+      });
+      if (!list.length) html += '<p style="padding:.6rem;font-size:.75rem;opacity:.7">ยังไม่มีแผนก — เพิ่มได้ที่แท็บ "แผนก"</p>';
+      box.innerHTML = html;
+      window.updateUfDeptCount();
+    };
+    window.onUfDeptAllChange = function() {
+      var all = document.getElementById('ufDeptAll');
+      document.querySelectorAll('#uDeptsBox .uf-dept-cb').forEach(function(cb) { cb.disabled = !!(all && all.checked); if (all && all.checked) cb.checked = false; });
+      window.updateUfDeptCount();
+    };
+    window.updateUfDeptCount = function() {
+      var el = document.getElementById('uDeptsCount');
+      if (!el) return;
+      var all = document.getElementById('ufDeptAll');
+      var n = document.querySelectorAll('#uDeptsBox .uf-dept-cb:checked').length;
+      el.textContent = (all && all.checked) ? '(ทุกแผนก)' : (n ? '(เลือกแล้ว ' + n + ' แผนก)' : '(ยังไม่ได้เลือก)');
+    };
+    window.setUserDeptSelection = function(str) { window.renderUserDeptDropdown(str); };
+    window.getSelectedUserDepts = function() {
+      var role = window._ufRole();
+      if (role === 'admin' || role === 'viewer') return 'ALL';
+      var all = document.getElementById('ufDeptAll');
+      if (all && all.checked) return 'ALL';
+      return Array.prototype.map.call(document.querySelectorAll('#uDeptsBox .uf-dept-cb:checked'), function(cb) { return cb.value; }).join(',');
+    };
+    window.populateUserDeptDropdown = function(sel) { window.renderUserDeptDropdown(sel); };
+    window.scheduleUserDeptSync = function() {}; // รายการแผนกวาดตอนเปิดฟอร์มเท่านั้น
+    window.onUserDeptsChange = function() {};
+    window.filterUserDeptOptions = function() {};
+
+    window.onUserRoleChange = function() {
+      var role = window._ufRole();
+      var box = document.getElementById('uDeptsBox');
+      var notice = document.getElementById('uDeptsAdminNotice');
+      var txt = document.getElementById('uDeptsAdminNoticeText');
+      var cnt = document.getElementById('uDeptsCount');
+      var fixed = role === 'admin' || role === 'viewer';
+      if (box) box.classList.toggle('hidden', fixed);
+      if (notice) notice.classList.toggle('hidden', !fixed);
+      if (cnt) cnt.classList.toggle('hidden', fixed);
+      if (txt) txt.textContent = role === 'admin' ? 'ผู้ดูแลระบบใช้ได้ทุกแผนกอัตโนมัติ' : 'ผู้ชมดูข้อมูลได้ทุกแผนก (แก้ไขไม่ได้)';
+    };
+
+    window.randomUserPassword = function() {
+      var chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      var buf = new Uint32Array(10); (window.crypto || window.msCrypto).getRandomValues(buf);
+      var pw = ''; for (var i = 0; i < buf.length; i++) pw += chars[buf[i] % chars.length];
+      var el = document.getElementById('uPassword'); if (el) { el.value = pw; el.type = 'text'; }
+      var b = document.getElementById('uPasswordToggleBtn'); if (b) b.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
+    };
+    window.toggleUserFormPasswordVisibility = function() {
+      var input = document.getElementById('uPassword'), btn = document.getElementById('uPasswordToggleBtn');
+      if (!input) return;
+      var show = input.type === 'password';
+      input.type = show ? 'text' : 'password';
+      if (btn) btn.innerHTML = show ? '<i class="fa-solid fa-eye-slash"></i>' : '<i class="fa-solid fa-eye"></i>';
+    };
+
+    window.resetUserForm = function() {
+      window._editingUserKey = '';
+      window._ufOrigPassword = '';
+      var n = document.getElementById('uUsername');
+      if (n) { n.value = ''; n.readOnly = false; n.classList.remove('opacity-70', 'cursor-not-allowed'); }
+      var p = document.getElementById('uPassword');
+      if (p) { p.value = ''; p.type = 'text'; p.placeholder = 'ตั้งรหัสผ่าน (หรือกด "สุ่มรหัส")'; }
+      var hint = document.getElementById('uPasswordHint'); if (hint) hint.textContent = '(อย่างน้อย 8 ตัวอักษร)';
+      var tb = document.getElementById('uPasswordToggleBtn'); if (tb) tb.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
+      var t = document.getElementById('uShowTracking'); if (t) t.checked = true;
+      var err = document.getElementById('uFormError'); if (err) err.textContent = '';
+      var del = document.getElementById('uDeleteBtn'); if (del) del.classList.add('hidden');
+      window.renderUserDeptDropdown('');
+      window.setUserRolePill('editor');
+    };
+
+    window.editUser = function(username) {
+      var key = String(username || '').trim().toLowerCase();
+      var u = window._adminUsersByName && window._adminUsersByName[key];
+      if (!u) return;
+      window._editingUserKey = key;
+      var n = document.getElementById('uUsername');
+      if (n) { n.value = u.username || ''; n.readOnly = true; n.classList.add('opacity-70', 'cursor-not-allowed'); }
+      var cur = (window._userPasswordCache && window._userPasswordCache[key]) || '';
+      window._ufOrigPassword = cur;
+      var p = document.getElementById('uPassword');
+      if (p) { p.value = cur; p.type = 'text'; p.placeholder = 'ยังไม่มีรหัสที่ดูได้ — ตั้งรหัสใหม่'; }
+      var hint = document.getElementById('uPasswordHint'); if (hint) hint.textContent = cur ? '(รหัสปัจจุบัน · แก้ไขแล้วกดบันทึกเพื่อเปลี่ยน)' : '(ยังไม่มีรหัสที่ดูได้ — ตั้งรหัสใหม่)';
+      var tb = document.getElementById('uPasswordToggleBtn'); if (tb) tb.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
+      var t = document.getElementById('uShowTracking'); if (t) t.checked = window.parseShowTracking(u.showTracking);
+      var err = document.getElementById('uFormError'); if (err) err.textContent = '';
+      var del = document.getElementById('uDeleteBtn');
+      if (del) del.classList.toggle('hidden', key === 'admin' || key === String(window.currentUser.username || '').toLowerCase());
+      window.renderUserDeptDropdown(u.deptIds || u.depts || '');
+      window.setUserRolePill(window.normalizeUserRole(u.role));
+      window.filterUserCards();
+    };
+
+    window.showUserFormPanel = function(mode, username) {
+      var panel = document.getElementById('userFormPanel');
+      if (!panel) return;
+      if (mode === 'add') window.resetUserForm(); else if (username) window.editUser(username);
+      var span = document.querySelector('#userFormTitle span');
+      if (span) span.textContent = mode === 'add' ? 'เพิ่มผู้ใช้ใหม่' : ('แก้ไขผู้ใช้: ' + String(username || ''));
+      panel.classList.remove('hidden');
+      setTimeout(function() { var f = document.getElementById(mode === 'add' ? 'uUsername' : 'uPassword'); if (f) { f.focus(); if (mode !== 'add') f.select(); } }, 80);
+    };
+    window.hideUserFormPanel = function() {
+      var panel = document.getElementById('userFormPanel');
+      if (panel) panel.classList.add('hidden');
+      window.resetUserForm();
+      window.filterUserCards();
+    };
+    window.deleteUserFromForm = function() {
+      var name = (document.getElementById('uUsername') || {}).value || '';
+      if (!name) return;
+      window.hideUserFormPanel();
+      window.delUser(name);
+    };
+
+    window.handleSaveUser = function(e) {
+      e.preventDefault();
+      var err = document.getElementById('uFormError');
+      var fail = function(msg) { if (err) err.textContent = msg; };
+      fail('');
+      var uName = (document.getElementById('uUsername').value || '').trim();
+      var uPass = (document.getElementById('uPassword').value || '').trim();
+      if (!uName) { fail('กรุณากรอกชื่อผู้ใช้'); return; }
+      var key = uName.toLowerCase();
+      var isExisting = !!(window._adminUsernames && window._adminUsernames[key]);
+      var changed = uPass !== (window._ufOrigPassword || '');
+      if (!isExisting && !uPass) { fail('กรุณาตั้งรหัสผ่านสำหรับผู้ใช้ใหม่ (หรือกด "สุ่มรหัส")'); return; }
+      if (changed && uPass) {
+        if (uPass.length < 8) { fail('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'); return; }
+        if (uPass.toLowerCase() === 'admin') { fail('ห้ามใช้รหัสผ่านเริ่มต้น admin'); return; }
+      }
+      var role = window._ufRole();
+      var depts = window.getSelectedUserDepts();
+      if (role === 'editor' && !depts) { fail('กรุณาเลือกแผนกอย่างน้อย 1 แผนก (หรือเลือก "ทุกแผนก")'); return; }
+      var d = {
+        username: uName,
+        password: (isExisting && !changed) ? '' : uPass,
+        role: role,
+        depts: depts || 'ALL',
+        deptIds: depts || 'ALL',
+        showTracking: !!(document.getElementById('uShowTracking') && document.getElementById('uShowTracking').checked)
+      };
+      window.showLoadingOverlay('บันทึกข้อมูล...');
+      google.script.run
+        .withSuccessHandler(function(res) {
+          Swal.close();
+          if (res && res.status === 'success') {
+            if (d.password) { window._userPasswordCache = window._userPasswordCache || {}; window._userPasswordCache[key] = d.password; }
+            window.showToast('บันทึกผู้ใช้ ' + uName + ' แล้ว');
+            window.hideUserFormPanel();
+            window.showUsersModal();
+          } else {
+            fail((res && res.message) || 'บันทึกไม่สำเร็จ');
+          }
+        })
+        .withFailureHandler(function(er) { Swal.close(); fail((er && er.message) || 'เชื่อมต่อไม่สำเร็จ'); })
+        .adminSaveUser(d, window.currentUser.username);
+    };
+
 </script>

@@ -873,54 +873,7 @@
           <option value="viewer">Viewer</option>
         </select>
         <span id="userListCount" class="text-[10px] font-bold text-slate-500 whitespace-nowrap">0</span>
-        <button type="button" onclick="window.showUserFormPanel('add')" class="btn-primary px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap"><i class="fa-solid fa-user-plus mr-1"></i>เพิ่ม</button>
-      </div>
-
-      <div id="userFormPanel" class="hidden mb-3 shrink-0 rounded-xl border border-royal-200 dark:border-royal-800 bg-royal-50/50 dark:bg-royal-900/10 p-3">
-        <div class="flex justify-between items-center gap-2 mb-2">
-          <h3 id="userFormTitle" class="font-bold text-sm text-royal-900 dark:text-white truncate"><span>เพิ่มผู้ใช้</span></h3>
-          <button type="button" onclick="window.hideUserFormPanel()" class="text-slate-400 hover:text-rose-500 text-lg leading-none"><i class="fa-solid fa-xmark"></i></button>
-        </div>
-        <form onsubmit="window.handleSaveUser(event)" class="space-y-2.5 text-xs user-form-panel">
-          <div class="grid grid-cols-2 gap-2">
-            <div>
-              <label class="font-bold block mb-0.5 text-[10px] text-slate-500">Username</label>
-              <input type="text" id="uUsername" required autocomplete="username" placeholder="somchai.pea" class="w-full px-2 py-1.5 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white font-bold text-xs">
-            </div>
-            <div>
-              <label class="font-bold block mb-0.5 text-[10px] text-slate-500">รหัสผ่าน <span class="font-normal text-slate-400">(ใหม่บังคับ · แก้ไขเว้นว่างได้)</span></label>
-              <div class="relative">
-                <input type="password" id="uPassword" autocomplete="new-password" placeholder="≥8 ตัวอักษร" class="w-full px-2 py-1.5 pr-8 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white text-xs">
-                <button type="button" id="uPasswordToggleBtn" onclick="window.toggleUserFormPasswordVisibility()" class="absolute right-1 top-1/2 -translate-y-1/2 text-slate-400 hover:text-royal-600 p-1" title="แสดง/ซ่อน"><i class="fa-solid fa-eye text-[10px]"></i></button>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <input type="hidden" id="uRole" value="editor">
-            <div class="flex flex-wrap gap-1.5">
-              <button type="button" class="user-role-pill px-2.5 py-1 rounded-lg border text-[11px] font-bold transition" data-role="editor" onclick="window.setUserRolePill('editor')"><i class="fa-solid fa-pen-to-square mr-1 text-blue-500"></i>Editor</button>
-              <button type="button" class="user-role-pill px-2.5 py-1 rounded-lg border text-[11px] font-bold transition" data-role="viewer" onclick="window.setUserRolePill('viewer')"><i class="fa-solid fa-eye mr-1 text-violet-500"></i>Viewer</button>
-              <button type="button" class="user-role-pill px-2.5 py-1 rounded-lg border text-[11px] font-bold transition" data-role="admin" onclick="window.setUserRolePill('admin')"><i class="fa-solid fa-shield-halved mr-1 text-rose-500"></i>Admin</button>
-              <label class="inline-flex items-center gap-1.5 ml-auto px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-800 cursor-pointer">
-                <input type="checkbox" id="uShowTracking" class="rounded border-slate-300 text-royal-600 focus:ring-royal-500" checked>
-                <span class="text-[10px] font-bold text-slate-600 dark:text-slate-300">เมนูแจ้งหน่วย</span>
-              </label>
-            </div>
-          </div>
-
-          <div id="uDeptsWrap">
-            <input type="text" id="uDeptsSearch" oninput="window.filterUserDeptOptions()" autocomplete="off" placeholder="ค้นหาแผนก..." class="w-full px-2 py-1 mb-1 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white text-[10px]">
-            <select id="uDepts" multiple size="4" onchange="window.onUserDeptsChange()" class="w-full p-1 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white text-[10px] max-h-24 overflow-y-auto"></select>
-            <p id="uDeptsAdminNotice" class="hidden text-[10px] text-emerald-600 dark:text-emerald-400 font-bold mt-1"><i class="fa-solid fa-building-circle-check mr-1"></i>เข้าถึงทุกแผนกอัตโนมัติ</p>
-            <p id="uDeptsHint" class="text-[10px] text-slate-400 mt-0.5">Ctrl+คลิก เลือกหลายแผนก · <b class="text-rose-500">ทุกแผนก</b>=ALL</p>
-          </div>
-
-          <div class="flex gap-2 pt-0.5">
-            <button type="submit" class="btn-primary px-4 py-1.5 rounded-lg text-xs font-bold"><i class="fa-solid fa-floppy-disk mr-1"></i>บันทึก</button>
-            <button type="button" onclick="window.hideUserFormPanel()" class="px-4 py-1.5 rounded-lg text-xs font-bold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">ยกเลิก</button>
-          </div>
-        </form>
+        <button type="button" onclick="window.showUserFormPanel('add')" class="btn-primary px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap"><i class="fa-solid fa-user-plus mr-1"></i>เพิ่มผู้ใช้</button>
       </div>
 
       <div class="overflow-y-auto flex-1 min-h-0 rounded-lg border border-slate-200 dark:border-slate-700">
@@ -930,9 +883,9 @@
               <th class="px-3 py-2">ผู้ใช้</th>
               <th class="px-2 py-2 w-20">สิทธิ์</th>
               <th class="px-2 py-2">รหัสผ่าน <button type="button" id="userPwToggleAll" onclick="window.toggleAllUserPasswords()" class="ml-1 normal-case text-royal-600 hover:text-royal-800 font-bold" title="แสดง/ซ่อนรหัสผ่านทุกคน"><i class="fa-solid fa-eye-slash"></i></button></th>
-              <th class="px-2 py-2 hidden sm:table-cell">แผนก</th>
-              <th class="px-2 py-2 w-16 text-center">แจ้ง</th>
-              <th class="px-2 py-2 w-16 text-right"></th>
+              <th class="px-2 py-2 hidden sm:table-cell">แผนกที่แก้ไขได้</th>
+              <th class="px-2 py-2 w-16 text-center" title="เมนูแจ้งหน่วยค่าจัดการพลังงาน">แจ้งหน่วย</th>
+              <th class="px-2 py-2 w-20 text-right">จัดการ</th>
             </tr>
           </thead>
           <tbody id="userCardsList">
@@ -985,6 +938,76 @@
         </div>
       </div>
       </div>
+    </div>
+  </div>
+
+
+  <style>
+    #userFormPanel{position:fixed;inset:0;z-index:170;background:rgba(15,23,42,.6);backdrop-filter:blur(6px);align-items:center;justify-content:center;padding:12px}
+    #userFormPanel:not(.hidden){display:flex}
+    #userFormPanel .uf-card{width:100%;max-width:34rem;max-height:92vh;display:flex;flex-direction:column;border-radius:1rem;box-shadow:0 20px 50px rgba(0,0,0,.35);padding:1.1rem 1.25rem}
+    #userFormPanel .uf-form{display:flex;flex-direction:column;min-height:0;flex:1}
+    #userFormPanel .uf-body{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:.85rem;padding-right:.2rem}
+    #userFormPanel .uf-lab{display:block;font-weight:700;font-size:.8rem;margin-bottom:.3rem}
+    #userFormPanel .uf-lab small{font-weight:400;opacity:.65;margin-left:.35rem}
+    #userFormPanel .uf-roles{display:grid;grid-template-columns:repeat(3,1fr);gap:.5rem}
+    #userFormPanel .uf-role{text-align:left;border:2px solid rgba(148,163,184,.4);border-radius:.75rem;padding:.55rem .6rem;cursor:pointer;background:transparent;color:inherit;transition:.15s}
+    #userFormPanel .uf-role b{display:block;font-size:.8rem}
+    #userFormPanel .uf-role span{display:block;font-size:.65rem;opacity:.7;margin-top:.15rem;line-height:1.25}
+    #userFormPanel .uf-role.on{border-color:#2563eb;background:rgba(37,99,235,.14);box-shadow:0 0 0 2px rgba(37,99,235,.25)}
+    #userFormPanel .uf-deptbox{border:1px solid rgba(148,163,184,.4);border-radius:.75rem;max-height:11rem;overflow-y:auto;padding:.25rem}
+    #userFormPanel .uf-dept{display:flex;align-items:center;gap:.55rem;padding:.4rem .5rem;border-radius:.5rem;cursor:pointer;font-size:.8rem}
+    #userFormPanel .uf-dept:hover{background:rgba(148,163,184,.15)}
+    #userFormPanel .uf-dept input{width:1rem;height:1rem;flex:none}
+    #userFormPanel .uf-dept.all{font-weight:700;border-bottom:1px dashed rgba(148,163,184,.4);border-radius:.5rem .5rem 0 0}
+    #userFormPanel .uf-note{font-size:.75rem;padding:.55rem .7rem;border-radius:.6rem;background:rgba(16,185,129,.12);color:#059669}
+    #userFormPanel .uf-foot{display:flex;gap:.5rem;align-items:center;margin-top:.9rem;padding-top:.8rem;border-top:1px solid rgba(148,163,184,.3)}
+    #userFormPanel .uf-err{font-size:.75rem;color:#e11d48;min-height:1rem}
+    @media (max-width:520px){#userFormPanel .uf-roles{grid-template-columns:1fr}}
+  </style>
+  <div id="userFormPanel" class="hidden" onclick="if(event.target===this)window.hideUserFormPanel()">
+    <div class="glass-panel uf-card" onclick="event.stopPropagation()">
+      <div class="flex justify-between items-center gap-2 mb-3">
+        <h3 id="userFormTitle" class="font-bold text-base text-royal-900 dark:text-white truncate"><span>เพิ่มผู้ใช้ใหม่</span></h3>
+        <button type="button" onclick="window.hideUserFormPanel()" class="text-slate-400 hover:text-rose-500 text-2xl leading-none" title="ปิด"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="window.handleSaveUser(event)" class="uf-form"><div class="uf-body">
+        <div>
+          <label class="uf-lab" for="uUsername">1. ชื่อผู้ใช้ <small>(ใช้ล็อกอิน · ตั้งแล้วเปลี่ยนไม่ได้)</small></label>
+          <input type="text" id="uUsername" required autocomplete="off" placeholder="เช่น somchai.pea" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white text-sm">
+        </div>
+        <div>
+          <label class="uf-lab" for="uPassword">2. รหัสผ่าน <small id="uPasswordHint">(อย่างน้อย 8 ตัวอักษร)</small></label>
+          <div style="display:flex;gap:.4rem">
+            <input type="text" id="uPassword" autocomplete="off" placeholder="ตั้งรหัสผ่าน" class="w-full px-3 py-2 border border-slate-300 dark:border-slate-600 rounded-lg outline-none focus:border-royal-500 dark:bg-slate-700 dark:text-white text-sm" style="flex:1;font-family:ui-monospace,monospace">
+            <button type="button" id="uPasswordToggleBtn" onclick="window.toggleUserFormPasswordVisibility()" class="px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-slate-500 hover:text-royal-600" title="แสดง/ซ่อนรหัส"><i class="fa-solid fa-eye-slash"></i></button>
+            <button type="button" onclick="window.randomUserPassword()" class="px-3 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-bold text-royal-600 hover:bg-royal-50 whitespace-nowrap" title="สุ่มรหัสผ่านให้"><i class="fa-solid fa-dice mr-1"></i>สุ่มรหัส</button>
+          </div>
+        </div>
+        <div>
+          <label class="uf-lab">3. สิทธิ์การใช้งาน</label>
+          <input type="hidden" id="uRole" value="editor">
+          <div class="uf-roles">
+            <button type="button" class="user-role-pill uf-role" data-role="editor" onclick="window.setUserRolePill('editor')"><b><i class="fa-solid fa-pen-to-square" style="color:#3b82f6"></i> ผู้แก้ไข</b><span>เพิ่ม/แก้ไข/ลบข้อมูลของแผนกที่เลือก (ดูแผนกอื่นได้)</span></button>
+            <button type="button" class="user-role-pill uf-role" data-role="viewer" onclick="window.setUserRolePill('viewer')"><b><i class="fa-solid fa-eye" style="color:#8b5cf6"></i> ผู้ชม</b><span>ดูข้อมูลได้อย่างเดียว แก้ไขไม่ได้</span></button>
+            <button type="button" class="user-role-pill uf-role" data-role="admin" onclick="window.setUserRolePill('admin')"><b><i class="fa-solid fa-shield-halved" style="color:#f43f5e"></i> ผู้ดูแลระบบ</b><span>ทำได้ทุกอย่าง จัดการผู้ใช้และแผนก</span></button>
+          </div>
+        </div>
+        <div id="uDeptsWrap">
+          <label class="uf-lab">4. แผนกที่แก้ไขข้อมูลได้ <small id="uDeptsCount"></small></label>
+          <div id="uDeptsAdminNotice" class="uf-note hidden"><i class="fa-solid fa-circle-check mr-1"></i><span id="uDeptsAdminNoticeText">เข้าถึงได้ทุกแผนกอัตโนมัติ</span></div>
+          <div id="uDeptsBox" class="uf-deptbox"></div>
+        </div>
+        <label class="uf-dept" style="padding-left:0"><input type="checkbox" id="uShowTracking" checked><span>แสดงเมนู "แจ้งหน่วยค่าจัดการพลังงาน" ให้ผู้ใช้นี้</span></label>
+        <div id="uFormError" class="uf-err"></div>
+        </div>
+        <div class="uf-foot">
+          <button type="button" id="uDeleteBtn" onclick="window.deleteUserFromForm()" class="hidden px-3 py-2 rounded-lg text-xs font-bold text-rose-600 border border-rose-200 hover:bg-rose-50"><i class="fa-solid fa-trash mr-1"></i>ลบผู้ใช้</button>
+          <span style="flex:1"></span>
+          <button type="button" onclick="window.hideUserFormPanel()" class="px-4 py-2 rounded-lg text-sm font-bold border border-slate-300 dark:border-slate-600 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700">ยกเลิก</button>
+          <button type="submit" class="btn-primary px-5 py-2 rounded-lg text-sm font-bold"><i class="fa-solid fa-floppy-disk mr-1"></i>บันทึก</button>
+        </div>
+      </form>
     </div>
   </div>
 
