@@ -1,0 +1,149 @@
+mod auth;
+mod backup;
+mod config;
+mod db;
+mod delete_requests;
+mod departments;
+mod error;
+mod features;
+mod files;
+mod importer;
+mod incidents;
+mod license;
+mod notifications;
+mod perf;
+mod projects;
+mod rpc;
+mod schema;
+mod service;
+mod state;
+mod sysstatus;
+mod updater;
+mod users;
+mod util;
+mod vault;
+mod web;
+mod workflow;
+
+use axum::{
+    extract::DefaultBodyLimit,
+    routing::{get, post},
+    Router,
+};
+use clap::Parser;
+use std::sync::Arc;
+
+#[derive(Parser, Debug)]
+#[command(name = "sam-server", version, about = "Solar Asset Manager (SAM) server — Rust + SQLite")]
+struct Cli {
+    /// ดึงข้อมูลจาก GAS Web App (/exec) มาเขียนลง SQLite แล้วจบการทำงาน
+    #[arg(long = "import-url", default_value = "")]
+    import_url: String,
+    /// ดึงข้อมูลจากไฟล์ JSON ที่ export ไว้แล้วเขียนลง SQLite แล้วจบการทำงาน
+    #[arg(long = "import-file", default_value = "")]
+    import_file: String,
+    #[arg(long = "import-user", default_value = "")]
+    import_user: String,
+    #[arg(long = "import-pass", default_value = "")]
+    import_pass: String,
+    #[command(subcommand)]
+    cmd: Option<Cmd>,
+}
+
+#[derive(clap::Subcommand, Debug)]
+enum Cmd {
+    /// รันเซิร์ฟเวอร์ (ค่าเริ่มต้น)
+    Run,
+    /// ติดตั้งเป็น Windows Service (เปิดอัตโนมัติเมื่อเปิดเครื่อง + restart เมื่อล่ม) — ต้องรันด้วย Administrator
+    InstallService,
+    /// ถอนการติดตั้ง Windows Service
+    UninstallService,
+    /// ตรวจสอบและอัปเดตเป็นเวอร์ชันล่าสุดจาก GitHub Releases ตอนนี้เลย
+    Update,
+    /// รีเซ็ตรหัสผ่านผู้ใช้ (หยุด service ก่อน): reset-password <user> <newpass>
+    ResetPassword { user: String, password: String },
+    /// (ภายใน) รันภายใต้ Windows Service Control Manager
+    #[command(hide = true)]
+    ServiceRun,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    let cli = Cli::parse();
+    let cfg = config::Config::load();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+
+    match cli.cmd {
+        Some(Cmd::InstallService) => return service::install(&cfg),
+        Some(Cmd::UninstallService) => return service::uninstall(),
+        Some(Cmd::Update) => return updater::cli_update(&cfg),
+        Some(Cmd::ServiceRun) => return service::run_as_service(cfg),
+        _ => {}
+    }
+
+    std::fs::create_dir_all(&cfg.data_dir)?;
+    let pool = db::open_pool(&cfg.db_path)?;
+    let app = Arc::new(state::App {
+        cfg: cfg.clone(),
+        pool,
+        upload_root: std::sync::RwLock::new(cfg.data_dir.join("uploads")),
+        started_at: std::time::Instant::now(),
+    });
+    files::init_upload_root(&app);
+    {
+        let conn = app.pool.get()?;
+        schema::init(&conn).map_err(|e| anyhow::anyhow!("init schema: {}", e))?;
+    }
+
+    if let Some(Cmd::ResetPassword { user, password }) = &cli.cmd {
+        return users::cli_reset_password(&app, user, password);
+    }
+    if !cli.import_url.trim().is_empty() || !cli.import_file.trim().is_empty() {
+        importer::run_import(&app, &cli.import_url, &cli.import_file, &cli.import_user, &cli.import_pass).map_err(|e| anyhow::anyhow!("import: {}", e))?;
+        return Ok(());
+    }
+
+    serve(app, shutdown_signal()).await
+}
+
+pub async fn shutdown_signal() {
+    let _ = tokio::signal::ctrl_c().await;
+    log::info!("shutting down...");
+}
+
+/// Shared by console mode and Windows-service mode.
+pub async fn serve(app: Arc<state::App>, shutdown: impl std::future::Future<Output = ()> + Send + 'static) -> anyhow::Result<()> {
+    if let Err(e) = files::migrate_project_file_disk_paths(&app) {
+        log::warn!("migrate upload paths: {}", e);
+    }
+    backup::start_scheduler(app.clone());
+    notifications::start_scheduler(app.clone());
+    updater::start_auto_update(app.clone());
+
+    let router = Router::new()
+        .route("/", get(web::index))
+        .route("/manifest.json", get(web::manifest))
+        .route("/favicon.ico", get(web::favicon))
+        .route("/tailwind.css", get(web::tailwind))
+        .route("/sw.js", get(web::service_worker))
+        .route("/healthz", get(web::healthz))
+        .route("/rpc", post(web::rpc))
+        .route("/files/upload", post(files::upload))
+        .route("/files/download", get(files::download))
+        .route("/backup/restore", post(backup::restore))
+        .route("/backup/download", get(backup::download))
+        .layer(DefaultBodyLimit::max(512 << 20))
+        .layer(axum::middleware::from_fn(web::middleware))
+        .with_state(app.clone());
+
+    let addr = format!("{}:{}", app.cfg.bind_addr, app.cfg.port);
+    let listener = tokio::net::TcpListener::bind(&addr).await.map_err(|e| anyhow::anyhow!("listen {}: {}", addr, e))?;
+    if app.cfg.bind_addr == "0.0.0.0" {
+        log::info!("SAM v{} listening on all interfaces, port {} (http://<server-ip>:{})", config::APP_VERSION, app.cfg.port, app.cfg.port);
+    } else {
+        log::info!("SAM v{} listening on http://{}", config::APP_VERSION, addr);
+    }
+    axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
+    log::info!("server stopped");
+    Ok(())
+}

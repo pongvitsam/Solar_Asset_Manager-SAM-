@@ -1,0 +1,6 @@
+target/
+*.exe
+data.sqlite*
+uploads/
+backups/
+logs/
