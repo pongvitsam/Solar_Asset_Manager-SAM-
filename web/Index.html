@@ -295,7 +295,8 @@
             <div class="flex flex-col md:flex-row gap-4 justify-between items-start md:items-center">
               <div><h2 class="text-2xl font-bold text-royal-900 dark:text-royal-400 flex items-center gap-3"><i class="fa-solid fa-screwdriver-wrench text-royal-500"></i> สถานะการบำรุงรักษา</h2><p class="text-sm text-slate-500 dark:text-slate-400 mt-1">บันทึกประวัติการบำรุงรักษาโครงการ</p></div>
               <div class="flex items-center bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl border border-slate-200 dark:border-slate-600 shadow-inner shrink-0">
-                <button onclick="window.setMaintView('grid')" id="btnMaintGrid" class="px-4 py-2 rounded-xl bg-white shadow-sm text-royal-600 dark:bg-slate-700 dark:text-royal-400 transition" title="แบบการ์ด"><i class="fa-solid fa-border-all"></i></button>
+                <button onclick="window.setMaintView('compact')" id="btnMaintCompact" class="px-4 py-2 rounded-xl bg-white shadow-sm text-royal-600 dark:bg-slate-700 dark:text-royal-400 transition" title="ตารางจัดกลุ่มตามบริษัท (แนะนำ)"><i class="fa-solid fa-table-list"></i></button>
+                <button onclick="window.setMaintView('grid')" id="btnMaintGrid" class="px-4 py-2 rounded-xl text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition" title="แบบการ์ด"><i class="fa-solid fa-border-all"></i></button>
                 <button onclick="window.setMaintView('list')" id="btnMaintList" class="px-4 py-2 rounded-xl text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition" title="แบบรายการ"><i class="fa-solid fa-list"></i></button>
               </div>
             </div>
@@ -333,7 +334,9 @@
               </div>
             </div>
           </div>
+          <div id="maintSummaryBar" class="hidden px-4 py-3 border-b border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800"></div>
           <div id="maintCardsContainer" class="p-3 overflow-y-auto flex-1 min-h-0 bg-slate-50/50 dark:bg-slate-900/50 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 items-stretch"></div>
+          <div id="maintPager" class="hidden px-4 py-2.5 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800"></div>
         </div>
       </div>
 
@@ -1010,6 +1013,56 @@
       </form>
     </div>
   </div>
+
+
+  <style>
+    .mc-wrap{--mc-bg:#fff;--mc-line:#e2e8f0;--mc-text:#0f172a;--mc-sub:#64748b;--mc-head:#f1f5f9;--mc-hover:#f8fafc}
+    .dark .mc-wrap{--mc-bg:#1e293b;--mc-line:#334155;--mc-text:#f1f5f9;--mc-sub:#94a3b8;--mc-head:#0f172a;--mc-hover:#243247}
+    .mc-chips{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+    .mc-chip{display:inline-flex;align-items:center;gap:.45rem;padding:.45rem .8rem;border-radius:.8rem;border:2px solid transparent;font-weight:700;font-size:.8rem;cursor:pointer;background:rgba(148,163,184,.14);color:inherit;transition:.12s}
+    .mc-chip b{font-size:1rem}
+    .mc-chip:hover{filter:brightness(1.05)}
+    .mc-chip.on{border-color:currentColor;box-shadow:0 0 0 3px rgba(59,130,246,.18)}
+    .mc-chip.k-overdue{background:rgba(244,63,94,.13);color:#e11d48}
+    .mc-chip.k-soon{background:rgba(245,158,11,.16);color:#d97706}
+    .mc-chip.k-wf{background:rgba(20,184,166,.15);color:#0d9488}
+    .mc-chip.k-ok{background:rgba(16,185,129,.14);color:#059669}
+    .mc-bar{display:flex;flex-wrap:wrap;gap:.5rem .9rem;align-items:center;justify-content:space-between}
+    .mc-tools{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;font-size:.78rem}
+    .mc-tools select,.mc-tools button{border:1px solid var(--mc-line);border-radius:.6rem;padding:.35rem .6rem;background:var(--mc-bg);color:var(--mc-text);font-weight:700;font-size:.75rem}
+    .mc-tools label{display:inline-flex;align-items:center;gap:.35rem;font-weight:700;cursor:pointer}
+    .mc-scroll{overflow:auto;flex:1;min-height:22rem;padding:.75rem}
+    .mc-table{width:100%;min-width:780px;border-collapse:separate;border-spacing:0;background:var(--mc-bg);color:var(--mc-text);border:1px solid var(--mc-line);border-radius:.9rem;overflow:hidden;font-size:.8rem}
+    .mc-table th{position:sticky;top:0;z-index:2;background:var(--mc-head);color:var(--mc-sub);font-size:.68rem;text-transform:uppercase;letter-spacing:.03em;padding:.55rem .7rem;text-align:left;border-bottom:1px solid var(--mc-line)}
+    .mc-table td{padding:.5rem .7rem;border-bottom:1px solid var(--mc-line);vertical-align:middle}
+    .mc-co td{background:var(--mc-head);cursor:pointer;font-weight:800;padding:.6rem .7rem}
+    .mc-co:hover td{filter:brightness(.97)}
+    .mc-co .mc-caret{display:inline-block;width:1rem;transition:transform .15s;color:var(--mc-sub)}
+    .mc-co.open .mc-caret{transform:rotate(90deg)}
+    .mc-mini{display:inline-flex;align-items:center;gap:.2rem;font-size:.68rem;font-weight:800;padding:.1rem .45rem;border-radius:999px;margin-left:.3rem}
+    .mc-mini.k-overdue{background:rgba(244,63,94,.15);color:#e11d48}.mc-mini.k-soon{background:rgba(245,158,11,.18);color:#d97706}.mc-mini.k-wf{background:rgba(20,184,166,.17);color:#0d9488}.mc-mini.k-ok{background:rgba(16,185,129,.15);color:#059669}
+    .mc-row:hover td{background:var(--mc-hover)}
+    .mc-row.k-overdue td:first-child{box-shadow:inset 4px 0 0 #f43f5e}
+    .mc-row.k-soon td:first-child{box-shadow:inset 4px 0 0 #f59e0b}
+    .mc-row.k-wf td:first-child{box-shadow:inset 4px 0 0 #14b8a6}
+    .mc-name{font-weight:700;line-height:1.25}
+    .mc-sub{color:var(--mc-sub);font-size:.7rem;margin-top:.1rem}
+    .mc-pill{display:inline-block;padding:.2rem .6rem;border-radius:999px;font-weight:800;font-size:.7rem;white-space:nowrap}
+    .mc-pill.k-overdue{background:rgba(244,63,94,.15);color:#e11d48}.mc-pill.k-soon{background:rgba(245,158,11,.18);color:#b45309}.mc-pill.k-wf{background:rgba(20,184,166,.17);color:#0f766e}.mc-pill.k-ok{background:rgba(16,185,129,.15);color:#047857}
+    .mc-due-neg{color:#e11d48;font-weight:800}.mc-due-soon{color:#d97706;font-weight:800}
+    .mc-acts{display:flex;gap:.35rem;justify-content:flex-end;flex-wrap:nowrap}
+    .mc-btn{display:inline-flex;align-items:center;gap:.3rem;padding:.35rem .6rem;border-radius:.6rem;border:1px solid var(--mc-line);background:var(--mc-bg);color:var(--mc-text);font-weight:700;font-size:.72rem;cursor:pointer;white-space:nowrap}
+    .mc-btn:hover{background:var(--mc-hover)}
+    .mc-btn.primary{background:#2563eb;border-color:#2563eb;color:#fff}.mc-btn.primary:hover{background:#1d4ed8}
+    .mc-btn.go{background:#f59e0b;border-color:#f59e0b;color:#fff}
+    .mc-btn.teal{background:#0d9488;border-color:#0d9488;color:#fff}
+    .mc-pager{display:flex;flex-wrap:wrap;gap:.4rem;align-items:center;justify-content:space-between;font-size:.75rem;color:var(--mc-sub,#64748b)}
+    .mc-pager button,.mc-pager select{border:1px solid #cbd5e1;border-radius:.5rem;padding:.25rem .6rem;font-weight:700;background:transparent;color:inherit}
+    .mc-pager button.on{background:#2563eb;border-color:#2563eb;color:#fff}
+    .mc-pager button:disabled{opacity:.4;cursor:default}
+    #viewMaint.mc-compact #maintWorkflowBanner,#viewMaint.mc-compact #maintMissingActualBanner{display:none !important}
+    .mc-empty{text-align:center;padding:3rem 1rem;color:#94a3b8;font-weight:700}
+  </style>
 
   <div id="maintModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[135] p-4 transition-opacity">
     <div class="glass-panel p-8 md:p-10 rounded-3xl w-full max-w-3xl shadow-2xl max-h-[90vh] flex flex-col">

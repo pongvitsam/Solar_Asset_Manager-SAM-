@@ -6191,4 +6191,263 @@ window.exportIncidentLogExcel = function() {
         .adminSaveUser(d, window.currentUser.username);
     };
 
+
+    // ===== สถานะการบำรุงรักษา: ตารางกะทัดรัด จัดกลุ่มตามบริษัท (รองรับหลายร้อยโครงการ) =====
+    window._mc = window._mc || { status: 'all', sort: 'urgent', page: 1, pageSize: 20, open: {}, mine: false, rows: [], coList: [] };
+
+    window.mcComputeRows = function() {
+      var q = String((document.getElementById('maintSearch') || {}).value || '').trim().toLowerCase();
+      var fD = window.getMaintDeptFilterValue();
+      var thM = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.", "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."];
+      var groups = {};
+      window.getUniqueProjects().forEach(function(p) {
+        var pDept = window.projectDeptId(p);
+        if (fD !== 'all' && !window.deptMatches(pDept, fD)) return;
+        var mainProj = window.getMainProjectName(p);
+        var pPhase = (p.Phase || p.phase || '').trim();
+        var subSite = (p.ProjectName || p.projectName || '').trim();
+        var comp = (p.Company || p.company || '').trim();
+        var isNw = window.getProjectCategory(p) === 'nationwide';
+        if (q && mainProj.toLowerCase().indexOf(q) < 0 && pPhase.toLowerCase().indexOf(q) < 0 && subSite.toLowerCase().indexOf(q) < 0 && comp.toLowerCase().indexOf(q) < 0) return;
+        var key = isNw ? 'NW::' + mainProj + '::' + pPhase : 'INDIV::' + p.ID;
+        if (!groups[key]) groups[key] = { key: key, isNationwide: isNw, mainProject: mainProj, phase: pPhase, dept: pDept, projects: [] };
+        groups[key].projects.push(p);
+      });
+      var today = new Date();
+      var rows = [];
+      Object.keys(groups).forEach(function(key) {
+        var g = groups[key], p0 = g.projects[0];
+        var startD = p0.StartDate || p0.startDate;
+        var freq = window.getMaintFreqPerYear(p0.MaintFreq || p0.maintFreq);
+        var years = parseFloat(p0.DurationYears || p0.durationYear) || 20;
+        var totalExpected = years * freq;
+        var ids = g.projects.map(function(p) { return String(p.ID); });
+        var ph = p0.Phase || p0.phase;
+        var raw = (allData.maintenance || []).filter(function(m) { return window.maintPidMatchesProject(String(m.ProjectID || '').trim(), p0, p0.ID, ph, ids); });
+        var rel = g.isNationwide ? window.dedupeMaintRecordsByVisitDate(raw) : raw;
+        var cod = window.safeParseDate(startD);
+        var cyIdx = 0, monIdx = 0, washThisYear = 0, done = 0, backlog = 0;
+        var ys = cod ? new Date(cod) : new Date(), ye = cod ? new Date(cod) : new Date();
+        var lastM = null, lastT = -1;
+        if (cod && !isNaN(cod.getTime())) {
+          var ms = (today.getFullYear() - cod.getFullYear()) * 12 + (today.getMonth() - cod.getMonth());
+          if (today.getDate() < cod.getDate()) ms--;
+          if (ms < 0) ms = 0;
+          cyIdx = Math.floor(ms / 12); monIdx = ms % 12;
+          ys.setFullYear(ys.getFullYear() + cyIdx);
+          ye.setFullYear(ys.getFullYear() + 1); ye.setDate(ye.getDate() - 1);
+          rel.forEach(function(m) {
+            var d = window.safeParseDate(m.ActualDate || m.ScheduledDate);
+            if (d && !isNaN(d.getTime())) {
+              done++;
+              if (d >= ys && d <= ye) washThisYear++;
+              if (d.getTime() > lastT) { lastT = d.getTime(); lastM = m; }
+            }
+          });
+          backlog = Math.max(0, (cyIdx * freq) - (done - washThisYear));
+        }
+        var required = freq + backlog;
+        var nd = new Date(ys);
+        if (washThisYear === 0) nd.setMonth(nd.getMonth() + 6);
+        else if (washThisYear === 1) nd.setFullYear(nd.getFullYear() + 1);
+        else { nd.setFullYear(nd.getFullYear() + 1); nd.setMonth(nd.getMonth() + 6); }
+        var ndOk = !isNaN(nd.getTime()) && !!cod;
+        var daysLeft = ndOk ? Math.round((nd.getTime() - today.getTime()) / 86400000) : null;
+        var visitNo = done + 1;
+        var activeWf = window.getActiveMaintWorkflow(key, visitNo, p0);
+        var kind = 'ok', text = 'ปกติ', pri = 50;
+        if (done >= totalExpected && totalExpected > 0) { kind = 'ok'; text = 'ครบรอบสัญญา'; pri = 90; }
+        else if (backlog > 0) { kind = 'overdue'; text = 'ค้าง ' + backlog + ' ครั้ง'; pri = 1; }
+        else if (washThisYear >= required) { kind = 'ok'; text = 'ครบแล้วปีนี้'; pri = 80; }
+        else if (monIdx >= 5 && washThisYear === 0) { kind = 'overdue'; text = 'ครบ 6 เดือน ยังไม่ล้าง'; pri = 2; }
+        else if (monIdx >= 11) { kind = 'overdue'; text = 'สิ้นปีสัญญา ยังไม่ครบ'; pri = 2; }
+        else if (monIdx === 4 && washThisYear === 0) { kind = 'soon'; text = 'ใกล้ครบ 6 เดือน'; pri = 3; }
+        else if (monIdx === 10) { kind = 'soon'; text = 'ใกล้สิ้นปีสัญญา'; pri = 3; }
+        else if (daysLeft != null && daysLeft <= 60) { kind = 'soon'; text = 'ใกล้ถึงกำหนด'; pri = 4; }
+        if (activeWf) { text = 'กำลังบำรุงรักษา ' + window.getMaintWorkflowProgressStep(activeWf) + '/5'; kind = 'wf'; pri = 0; }
+        var dueText = ndOk ? (thM[nd.getMonth()] + ' ' + window.toBeYear(nd.getFullYear())) : '-';
+        rows.push({
+          key: key, g: g, p0: p0, company: (p0.Company || p0.company || 'ไม่ระบุบริษัท').trim(), dept: g.dept,
+          title: g.isNationwide ? window.getNationwideGroupTitle(p0) : (p0.MainProjectName || p0.mainProjectName || p0.ProjectName || p0.projectName || g.mainProject),
+          phase: g.phase, isNw: g.isNationwide, nSites: g.projects.length,
+          washThisYear: washThisYear, freq: freq, done: done, totalExpected: totalExpected,
+          kind: kind, text: text, pri: pri, dueText: dueText, daysLeft: daysLeft, dueTs: ndOk ? nd.getTime() : 9e15,
+          dueStr: ndOk ? window.formatForDateInput(nd) : '', lastText: lastM ? (window.formatMaintActualDateDisplay(lastM) || '-') : '-',
+          visitNo: visitNo, ids: ids, activeWf: activeWf, auth: window.checkAccess(g.dept)
+        });
+      });
+      return rows;
+    };
+
+    window.mcRender = function() {
+      var c = document.getElementById('maintCardsContainer');
+      var bar = document.getElementById('maintSummaryBar');
+      var pager = document.getElementById('maintPager');
+      if (!c || !bar) return;
+      var st = window._mc;
+      var all = window.mcComputeRows();
+      if (st.mine) all = all.filter(function(r) { return r.auth; });
+      var cnt = { all: all.length, overdue: 0, soon: 0, wf: 0, ok: 0 };
+      all.forEach(function(r) { cnt[r.kind]++; });
+      var rows = st.status === 'all' ? all : all.filter(function(r) { return r.kind === st.status; });
+
+      // --- summary chips + tools ---
+      var chip = function(k, label, n) { return '<button type="button" class="mc-chip k-' + k + (st.status === k ? ' on' : '') + '" data-mc-status="' + k + '"><b>' + n + '</b>' + label + '</button>'; };
+      bar.className = 'px-4 py-3 border-b border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 mc-wrap';
+      bar.innerHTML = '<div class="mc-bar"><div class="mc-chips">' +
+        chip('all', 'ทั้งหมด', cnt.all) + chip('overdue', '🔴 เลยกำหนด', cnt.overdue) + chip('soon', '🟠 ใกล้ถึงกำหนด', cnt.soon) +
+        chip('wf', '🛠 กำลังบำรุงรักษา', cnt.wf) + chip('ok', '🟢 ปกติ', cnt.ok) + '</div>' +
+        '<div class="mc-tools"><span style="opacity:.7">เรียง</span><select data-mc-sort>' +
+        '<option value="urgent"' + (st.sort === 'urgent' ? ' selected' : '') + '>เร่งด่วนก่อน</option>' +
+        '<option value="due"' + (st.sort === 'due' ? ' selected' : '') + '>ครบกำหนดใกล้สุด</option>' +
+        '<option value="name"' + (st.sort === 'name' ? ' selected' : '') + '>ชื่อบริษัท ก–ฮ</option></select>' +
+        '<label><input type="checkbox" data-mc-mine' + (st.mine ? ' checked' : '') + '> เฉพาะที่ฉันแก้ไขได้</label>' +
+        '<span style="flex:1"></span><button type="button" data-mc-expand="1">ขยายทั้งหมด</button><button type="button" data-mc-expand="0">ยุบทั้งหมด</button></div></div>';
+      bar.classList.remove('hidden');
+
+      // --- group by company ---
+      var byCo = {};
+      rows.forEach(function(r) { (byCo[r.company] = byCo[r.company] || { name: r.company, rows: [], c: { overdue: 0, soon: 0, wf: 0, ok: 0 } }); byCo[r.company].rows.push(r); byCo[r.company].c[r.kind]++; });
+      var cos = Object.keys(byCo).map(function(k) { return byCo[k]; });
+      var cmpRow = st.sort === 'due' ? function(a, b) { return a.dueTs - b.dueTs; } : st.sort === 'name' ? function(a, b) { return String(a.title).localeCompare(String(b.title), 'th'); } : function(a, b) { return a.pri - b.pri || a.dueTs - b.dueTs; };
+      cos.forEach(function(co) { co.rows.sort(cmpRow); co.best = Math.min.apply(null, co.rows.map(function(r) { return r.pri; })); co.firstDue = Math.min.apply(null, co.rows.map(function(r) { return r.dueTs; })); });
+      cos.sort(st.sort === 'name' ? function(a, b) { return a.name.localeCompare(b.name, 'th'); } : st.sort === 'due' ? function(a, b) { return a.firstDue - b.firstDue; } : function(a, b) { return a.best - b.best || b.c.overdue - a.c.overdue || a.name.localeCompare(b.name, 'th'); });
+
+      // --- pagination (by company) ---
+      var pages = Math.max(1, Math.ceil(cos.length / st.pageSize));
+      if (st.page > pages) st.page = pages;
+      if (st.page < 1) st.page = 1;
+      var pageCos = cos.slice((st.page - 1) * st.pageSize, st.page * st.pageSize);
+      var searching = !!String((document.getElementById('maintSearch') || {}).value || '').trim();
+      var autoOpen = st.status !== 'all' || searching;
+      st.rows = []; st.coList = pageCos;
+
+      var rowHtml = function(r) {
+        var idx = st.rows.length; st.rows.push(r);
+        var dueCls = '', dueRel = '';
+        if (r.kind !== 'ok' && r.daysLeft != null) {
+          if (r.daysLeft < 0) { dueCls = 'mc-due-neg'; dueRel = '<div class="mc-sub mc-due-neg">เลย ' + Math.abs(r.daysLeft) + ' วัน</div>'; }
+          else if (r.daysLeft <= 60) { dueCls = 'mc-due-soon'; dueRel = '<div class="mc-sub mc-due-soon">อีก ' + r.daysLeft + ' วัน</div>'; }
+        }
+        var acts = '';
+        if (r.auth) {
+          if (r.activeWf) acts += '<button class="mc-btn go" data-gi="' + idx + '" data-act="resume"><i class="fa-solid fa-play"></i>ทำต่อ ' + window.getMaintWorkflowProgressStep(r.activeWf) + '/5</button>';
+          else if (r.done < r.totalExpected) {
+            if (r.isNw) acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="manage"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง (เลือกสาขา)</button>';
+            else acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="log"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง</button>';
+            acts += '<button class="mc-btn teal" data-gi="' + idx + '" data-act="start" title="เริ่มกระบวนการบำรุงรักษา (workflow)"><i class="fa-solid fa-route"></i>เริ่มกระบวนการ</button>';
+          }
+          if (r.isNw && r.activeWf) acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="manage" title="จัดการสาขา"><i class="fa-solid fa-list-check"></i></button>';
+        }
+        acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="hist" title="ประวัติบำรุงรักษา"><i class="fa-solid fa-clock-rotate-left"></i>ประวัติ</button>';
+        var sub = (r.isNw ? '<span class="mc-mini k-ok" style="background:rgba(37,99,235,.14);color:#2563eb">' + r.nSites + ' สาขา</span> ' : '') + (r.phase ? window.esc(r.phase) : '');
+        return '<tr class="mc-row k-' + r.kind + '" data-co-row="1">' +
+          '<td><div class="mc-name">' + window.withTrialSuffixHtml(r.title || '-', r.p0) + '</div>' + (sub ? '<div class="mc-sub">' + sub + '</div>' : '') + '</td>' +
+          '<td><span class="mc-pill k-' + r.kind + '">' + window.esc(r.text) + '</span></td>' +
+          '<td>' + window.esc(r.lastText) + '</td>' +
+          '<td><div class="' + dueCls + '">' + window.esc(r.dueText) + '</div>' + dueRel + '</td>' +
+          '<td style="white-space:nowrap"><b>' + r.washThisYear + '</b><span class="mc-sub">/' + r.freq + '</span> <span class="mc-sub" title="ทั้งสัญญา">· ' + r.done + '/' + r.totalExpected + '</span></td>' +
+          '<td><div class="mc-acts">' + acts + '</div></td></tr>';
+      };
+
+      var body = '';
+      pageCos.forEach(function(co, ci) {
+        var open = (st.open[co.name] != null) ? st.open[co.name] : autoOpen;
+        var minis = '';
+        [['overdue', '🔴'], ['soon', '🟠'], ['wf', '🛠'], ['ok', '🟢']].forEach(function(k) { if (co.c[k[0]]) minis += '<span class="mc-mini k-' + k[0] + '">' + k[1] + ' ' + co.c[k[0]] + '</span>'; });
+        body += '<tr class="mc-co' + (open ? ' open' : '') + '" data-ci="' + ci + '"><td colspan="6"><span class="mc-caret"><i class="fa-solid fa-chevron-right"></i></span> <i class="fa-regular fa-building" style="opacity:.6"></i> ' +
+          window.esc(co.name) + ' <span class="mc-sub" style="display:inline;font-weight:600">· ' + co.rows.length + ' รายการ</span> ' + minis + '</td></tr>';
+        if (open) body += co.rows.map(rowHtml).join('');
+      });
+
+      if (!pageCos.length) {
+        c.className = 'mc-scroll mc-wrap';
+        c.innerHTML = '<div class="mc-empty"><i class="fa-solid fa-folder-open" style="font-size:2.2rem;display:block;margin-bottom:.6rem;opacity:.4"></i>ไม่พบโครงการที่ตรงกับเงื่อนไข</div>';
+      } else {
+        c.className = 'mc-scroll mc-wrap';
+        c.innerHTML = '<table class="mc-table"><thead><tr><th>โครงการ / เฟส</th><th style="width:11rem">สถานะ</th><th style="width:8rem">ล้างล่าสุด</th><th style="width:8rem">ครบกำหนด</th><th style="width:6.5rem">ปีนี้ · รวม</th><th style="text-align:right;width:20rem">จัดการ</th></tr></thead><tbody>' + body + '</tbody></table>';
+      }
+
+      // --- pager ---
+      if (pager) {
+        var from = cos.length ? (st.page - 1) * st.pageSize + 1 : 0, to = Math.min(cos.length, st.page * st.pageSize);
+        var nums = '';
+        var s = Math.max(1, st.page - 2), e = Math.min(pages, s + 4); s = Math.max(1, e - 4);
+        for (var i = s; i <= e; i++) nums += '<button type="button" data-mc-page="' + i + '"' + (i === st.page ? ' class="on"' : '') + '>' + i + '</button> ';
+        pager.className = 'px-4 py-2.5 border-t border-slate-100 dark:border-slate-700 bg-white dark:bg-slate-800 mc-pager';
+        pager.innerHTML = '<span>บริษัท ' + from + '–' + to + ' จาก ' + cos.length + ' · ' + rows.length + ' รายการโครงการ</span><span>' +
+          '<button type="button" data-mc-page="' + (st.page - 1) + '"' + (st.page <= 1 ? ' disabled' : '') + '>‹</button> ' + nums +
+          '<button type="button" data-mc-page="' + (st.page + 1) + '"' + (st.page >= pages ? ' disabled' : '') + '>›</button> ' +
+          '<select data-mc-size>' + [10, 20, 50, 100].map(function(n) { return '<option value="' + n + '"' + (n === st.pageSize ? ' selected' : '') + '>' + n + ' บริษัท/หน้า</option>'; }).join('') + '</select></span>';
+      }
+    };
+
+    // ----- events (delegated, set once) -----
+    window.mcBind = function() {
+      if (window._mcBound) return; window._mcBound = true;
+      var root = document.getElementById('viewMaint');
+      if (!root) return;
+      root.addEventListener('click', function(ev) {
+        var t = ev.target, st = window._mc;
+        var b = t.closest && t.closest('[data-mc-status]');
+        if (b) { st.status = b.getAttribute('data-mc-status'); st.page = 1; st.open = {}; window.mcRender(); return; }
+        b = t.closest && t.closest('[data-mc-page]');
+        if (b && !b.disabled) { st.page = parseInt(b.getAttribute('data-mc-page'), 10) || 1; window.mcRender(); var c = document.getElementById('maintCardsContainer'); if (c) c.scrollTop = 0; return; }
+        b = t.closest && t.closest('[data-mc-expand]');
+        if (b) { var o = b.getAttribute('data-mc-expand') === '1'; st.coList.forEach(function(co) { st.open[co.name] = o; }); window.mcRender(); return; }
+        b = t.closest && t.closest('tr.mc-co');
+        if (b) { var co = st.coList[parseInt(b.getAttribute('data-ci'), 10)]; if (co) { var cur = st.open[co.name]; if (cur == null) cur = (st.status !== 'all' || !!String((document.getElementById('maintSearch') || {}).value || '').trim()); st.open[co.name] = !cur; var sc = document.getElementById('maintCardsContainer'); var top = sc ? sc.scrollTop : 0; window.mcRender(); if (sc) sc.scrollTop = top; } return; }
+        b = t.closest && t.closest('button[data-act]');
+        if (b) {
+          var r = st.rows[parseInt(b.getAttribute('data-gi'), 10)]; if (!r) return;
+          var act = b.getAttribute('data-act');
+          var title = window.withTrialSuffixHtml(window.getNationwideGroupTitle(r.p0) || r.p0.ProjectName || r.p0.Company || '', r.p0);
+          if (act === 'log') window.openMaintForm(r.key, r.ids.join(','), r.visitNo, r.dueStr, '', r.totalExpected);
+          else if (act === 'start') window.startMaintWorkflowFlow(r.key, r.ids.join(','), r.visitNo, r.dueStr, r.totalExpected, String(r.dept), title);
+          else if (act === 'resume') window.openMaintWorkflow(r.activeWf.WorkflowID, title, r.visitNo, r.totalExpected);
+          else if (act === 'manage') window.openMaintNwManage(r.key);
+          else if (act === 'hist') window.openMaintHistory(r.p0.ID, r.isNw ? r.phase : null, r.key);
+        }
+      });
+      root.addEventListener('change', function(ev) {
+        var t = ev.target, st = window._mc;
+        if (t.matches && t.matches('[data-mc-sort]')) { st.sort = t.value; st.page = 1; window.mcRender(); }
+        else if (t.matches && t.matches('[data-mc-mine]')) { st.mine = !!t.checked; st.page = 1; window.mcRender(); }
+        else if (t.matches && t.matches('[data-mc-size]')) { st.pageSize = parseInt(t.value, 10) || 20; st.page = 1; window.mcRender(); }
+      });
+    };
+
+    // ----- hook into the existing view switcher -----
+    window.maintViewMode = 'compact';
+    window.setMaintView = function(mode) {
+      window.maintViewMode = mode;
+      var on = 'px-4 py-2 rounded-xl bg-white shadow-sm text-royal-600 dark:bg-slate-700 dark:text-royal-400 transition';
+      var off = 'px-4 py-2 rounded-xl text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300 transition';
+      [['compact', 'btnMaintCompact'], ['grid', 'btnMaintGrid'], ['list', 'btnMaintList']].forEach(function(p) { var el = document.getElementById(p[1]); if (el) el.className = mode === p[0] ? on : off; });
+      window.refreshMaintView();
+    };
+    window.refreshMaintView = function() {
+      var compact = window.maintViewMode === 'compact';
+      var bar = document.getElementById('maintSummaryBar'), pager = document.getElementById('maintPager');
+      var sel = document.getElementById('maintStatusFilter');
+      if (sel) sel.style.display = 'none'; // ตัวกรองเดิมไม่เคยทำงาน — แทนด้วยปุ่มสถานะด้านบน
+      if (compact) {
+        window.mcBind();
+        var _k = String((document.getElementById('maintSearch') || {}).value || '').trim().toLowerCase() + '|' + window.getMaintDeptFilterValue();
+        if (window._mc._lastKey !== _k) { window._mc.page = 1; window._mc._lastKey = _k; }
+        var _vm = document.getElementById('viewMaint'); if (_vm) _vm.classList.add('mc-compact');
+        window.mcRender();
+        window.updateMaintWorkflowTabBanner();
+        // แถบแจ้งเตือนยาวๆ ถูกแทนด้วยตัวเลขสรุปด้านบน
+        ['maintWorkflowBanner', 'maintMissingActualBanner'].forEach(function(id) { var el = document.getElementById(id); if (el) el.classList.add('hidden'); });
+        return;
+      }
+      var _vm2 = document.getElementById('viewMaint'); if (_vm2) _vm2.classList.remove('mc-compact');
+      if (bar) bar.classList.add('hidden');
+      if (pager) pager.classList.add('hidden');
+      if (window.maintViewMode === 'list') window.renderMaintTable(); else window.renderMaintCards();
+      window.updateMaintWorkflowTabBanner();
+      if (typeof window.updateMaintMissingActualBanner === 'function') window.updateMaintMissingActualBanner();
+    };
+
 </script>
