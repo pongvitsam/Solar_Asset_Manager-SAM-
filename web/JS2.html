@@ -6095,7 +6095,7 @@ window.exportIncidentLogExcel = function() {
       if (n) { n.value = ''; n.readOnly = false; n.classList.remove('opacity-70', 'cursor-not-allowed'); }
       var p = document.getElementById('uPassword');
       if (p) { p.value = ''; p.type = 'text'; p.placeholder = 'ตั้งรหัสผ่าน (หรือกด "สุ่มรหัส")'; }
-      var hint = document.getElementById('uPasswordHint'); if (hint) hint.textContent = '(อย่างน้อย 8 ตัวอักษร)';
+      var hint = document.getElementById('uPasswordHint'); if (hint) hint.textContent = '(ตั้งกี่ตัวอักษรก็ได้)';
       var tb = document.getElementById('uPasswordToggleBtn'); if (tb) tb.innerHTML = '<i class="fa-solid fa-eye-slash"></i>';
       var t = document.getElementById('uShowTracking'); if (t) t.checked = true;
       var err = document.getElementById('uFormError'); if (err) err.textContent = '';
@@ -6161,7 +6161,7 @@ window.exportIncidentLogExcel = function() {
       var changed = uPass !== (window._ufOrigPassword || '');
       if (!isExisting && !uPass) { fail('กรุณาตั้งรหัสผ่านสำหรับผู้ใช้ใหม่ (หรือกด "สุ่มรหัส")'); return; }
       if (changed && uPass) {
-        if (uPass.length < 8) { fail('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร'); return; }
+        
         if (uPass.toLowerCase() === 'admin') { fail('ห้ามใช้รหัสผ่านเริ่มต้น admin'); return; }
       }
       var role = window._ufRole();

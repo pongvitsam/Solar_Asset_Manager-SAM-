@@ -1761,15 +1761,15 @@ document.addEventListener("DOMContentLoaded", function() {
               title: 'เปลี่ยนรหัสผ่านเริ่มต้น',
               html: '<p class="text-sm mb-2">บัญชีนี้ยังใช้รหัสผ่านเริ่มต้น <b>admin</b> — กรุณาตั้งรหัสใหม่ก่อนใช้งานจริง</p>',
               input: 'password',
-              inputPlaceholder: 'รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)',
+              inputPlaceholder: 'รหัสผ่านใหม่',
               inputAttributes: { autocomplete: 'new-password' },
               showCancelButton: false,
               allowOutsideClick: false,
               confirmButtonText: 'บันทึกรหัสผ่านใหม่',
               preConfirm: function(pw) {
                 pw = String(pw || '').trim();
-                if (pw.length < 8) {
-                  Swal.showValidationMessage('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+                if (pw.length < 1) {
+                  Swal.showValidationMessage('กรุณากรอกรหัสผ่านใหม่');
                   return false;
                 }
                 if (pw === 'admin') {
@@ -2144,7 +2144,7 @@ document.addEventListener("DOMContentLoaded", function() {
       if (uPassEl) {
         uPassEl.value = '';
         uPassEl.type = 'password';
-        uPassEl.placeholder = 'อย่างน้อย 8 ตัวอักษร';
+        uPassEl.placeholder = 'รหัสผ่านใหม่';
       }
       var toggleBtn = document.getElementById('uPasswordToggleBtn');
       if (toggleBtn) toggleBtn.innerHTML = '<i class="fa-solid fa-eye"></i>';
@@ -2389,8 +2389,8 @@ document.addEventListener("DOMContentLoaded", function() {
         input.focus();
         return;
       }
-      if (pw.length < 8) {
-        Swal.fire('ข้อผิดพลาด', 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร', 'warning');
+      if (pw.length < 1) {
+        Swal.fire('ข้อผิดพลาด', 'กรุณากรอกรหัสผ่านใหม่', 'warning');
         input.focus();
         return;
       }
