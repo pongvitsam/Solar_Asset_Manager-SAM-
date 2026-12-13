@@ -197,7 +197,7 @@ pub fn authenticate_user(ctx: &Ctx, username: &str, password: &str) -> R<Value> 
     if username.trim().is_empty() || password.trim().is_empty() {
         return Ok(denied("กรุณากรอกชื่อผู้ใช้และรหัสผ่าน"));
     }
-    if username.len() > 100 || password.len() > 200 {
+    if username.chars().count() > 100 || password.chars().count() > 200 {
         return Ok(denied("ข้อมูลที่กรอกยาวเกินกำหนด"));
     }
     if login_locked(username.trim()) {
@@ -275,7 +275,7 @@ pub fn verify_user_credentials(conn: &Connection, username: &str, password: &str
     if username.trim().is_empty() || password.trim().is_empty() {
         return Err(msg.into());
     }
-    if username.len() > 100 || password.len() > 200 {
+    if username.chars().count() > 100 || password.chars().count() > 200 {
         return Err("ข้อมูลที่กรอกยาวเกินกำหนด".into());
     }
     let row: Option<(String, String)> = conn

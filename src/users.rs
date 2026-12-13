@@ -96,11 +96,11 @@ pub fn admin_save_user(ctx: &Ctx, user: &JMap, requesting_user: &str) -> Res {
     if u_name.is_empty() {
         return Ok(denied("ข้อมูลผู้ใช้ไม่ครบถ้วน"));
     }
-    if u_name.len() > 100 {
+    if u_name.chars().count() > 100 {
         return Ok(denied("ชื่อผู้ใช้ยาวเกินไป"));
     }
     let p_word = gs("password");
-    if p_word.len() > 200 {
+    if p_word.chars().count() > 200 {
         return Ok(denied("รหัสผ่านยาวเกินไป"));
     }
     let mut role = normalize_user_role(&gs("role"));

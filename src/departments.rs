@@ -597,7 +597,7 @@ pub fn save_department(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &st
     if name.is_empty() {
         return Ok(denied("กรุณาระบุชื่อแผนก"));
     }
-    if name.len() > 100 {
+    if name.chars().count() > 100 {
         return Ok(denied("ชื่อแผนกยาวเกินไป"));
     }
 
@@ -631,7 +631,7 @@ pub fn save_department(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &st
     if code.is_empty() {
         return Ok(denied("กรุณาระบุรหัสแผนก"));
     }
-    if code.len() > 24 {
+    if code.chars().count() > 24 {
         return Ok(denied("รหัสแผนกยาวเกินไป"));
     }
     if conn

@@ -194,7 +194,7 @@ pub fn request_project_delete(conn: &Connection, data: &JMap, user_name: &str) -
     let mut title = to_string(&any_first(data, &["title", "Title"])).trim().to_string();
     if title.is_empty() {
         title = format!("ลบโครงการ {}", ids.join(", "));
-        if title.len() > 180 {
+        if title.chars().count() > 180 {
             let mut e = 180;
             while !title.is_char_boundary(e) {
                 e -= 1;
