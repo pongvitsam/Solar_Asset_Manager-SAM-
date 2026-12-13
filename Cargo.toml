@@ -7,13 +7,14 @@ license = "UNLICENSED"
 
 [dependencies]
 anyhow = "1.0.105"
-axum = "0.8.9"
+axum = { version = "0.8.9", features = ["multipart"] }
 base64 = "0.23.1"
 bcrypt = "0.19.3"
 chrono = "0.4.46"
 clap = { version = "4.6.10", features = ["derive", "env"] }
 env_logger = "0.11.13"
 hex = "0.4.3"
+lettre = { version = "0.11.26", default-features = false, features = ["builder", "smtp-transport", "rustls", "ring", "webpki-roots"] }
 log = "0.4.35"
 r2d2 = "0.8.10"
 r2d2_sqlite = "0.31"
@@ -22,6 +23,7 @@ serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 sha2 = "0.11.3"
 tokio = { version = "1.54.2", features = ["full"] }
+tokio-util = { version = "0.7.20", features = ["io"] }
 ureq = { version = "3.6.0", features = ["json"] }
 uuid = "1.29.3"
 zip = "9.9.0"
@@ -34,3 +36,6 @@ strip = true
 
 [target.'cfg(windows)'.dependencies]
 windows-service = "0.8"
+
+[dev-dependencies]
+tempfile = "3.27.0"

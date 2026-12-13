@@ -45,7 +45,7 @@ pub fn verify_password(stored: &str, input: &str) -> bool {
 }
 
 pub fn ensure_hashed_password(password: &str) -> R<String> {
-    if is_bcrypt_hash(password) {
+    if is_bcrypt_hash(password) || is_sha256_hash(password) {
         Ok(password.to_string())
     } else {
         hash_password(password)
