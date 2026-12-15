@@ -1,4 +1,4 @@
-# Publish a release:  git tag v1.0.5 && git push origin v1.0.5
+# Publish a release:  git tag v1.0.6 && git push origin v1.0.6
 # Servers running sam-server check GitHub Releases and update themselves automatically.
 name: release
 on:
