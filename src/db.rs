@@ -9,8 +9,8 @@ pub type Conn = r2d2::PooledConnection<SqliteConnectionManager>;
 pub fn open_pool(path: &Path) -> anyhow::Result<DbPool> {
     let mgr = SqliteConnectionManager::file(path).with_init(|c| {
         c.execute_batch(
-            "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
-             PRAGMA cache_size=-64000; PRAGMA temp_store=MEMORY; PRAGMA busy_timeout=5000;",
+            "PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;
+             PRAGMA cache_size=-64000; PRAGMA temp_store=MEMORY;",
         )
     });
     Ok(Pool::builder().max_size(32).connection_timeout(std::time::Duration::from_secs(20)).build(mgr)?)
