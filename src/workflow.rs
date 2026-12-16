@@ -40,13 +40,13 @@ pub fn list_maint_workflows(conn: &Connection) -> R<Vec<Value>> {
 
 /// Go: listMaintWorkflowSteps
 pub fn list_maint_workflow_steps(conn: &Connection, workflow_id: &str) -> R<Vec<Value>> {
-    let mut stmt = conn.prepare("SELECT workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start,COALESCE(remark,'') FROM maint_workflow_steps WHERE workflow_id=? ORDER BY step_no")?;
+    let mut stmt = conn.prepare("SELECT workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start,COALESCE(remark,''),COALESCE(letters,'') FROM maint_workflow_steps WHERE workflow_id=? ORDER BY step_no")?;
     let rows = stmt
         .query_map([workflow_id], |r| {
             Ok(json!({
                 "WorkflowID": col_s(r, 0)?, "StepNo": col_i(r, 1)?, "LetterNo": col_s(r, 2)?, "StepDate": col_s(r, 3)?,
                 "Note": col_s(r, 4)?, "UpdatedBy": col_s(r, 5)?, "UpdatedAt": col_s(r, 6)?,
-                "Files": col_s(r, 7)?, "StepDateStart": col_s(r, 8)?, "Remark": col_s(r, 9)?,
+                "Files": col_s(r, 7)?, "StepDateStart": col_s(r, 8)?, "Remark": col_s(r, 9)?, "Letters": col_s(r, 10)?,
             }))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -71,6 +71,36 @@ pub fn upsert_maint_workflow_step(conn: &Connection, workflow_id: &str, step_no:
         "INSERT INTO maint_workflow_steps(workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start) VALUES(?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(workflow_id,step_no) DO UPDATE SET letter_no=excluded.letter_no,step_date=excluded.step_date,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at,files=excluded.files,step_date_start=excluded.step_date_start",
         params![workflow_id, step_no, letter_no, step_date, note, user_name, now, files, step_date_start],
+    )?;
+    Ok(())
+}
+
+/// รายการหนังสือหลายฉบับต่อขั้นตอน (JSON array) หรือ "skip" = ผู้ใช้กด "ไม่มีขั้นตอนนี้"
+pub fn set_maint_workflow_step_letters(conn: &Connection, workflow_id: &str, step_no: i64, letters: &str) -> R<()> {
+    conn.execute("UPDATE maint_workflow_steps SET letters=? WHERE workflow_id=? AND step_no=?", params![letters, workflow_id, step_no])?;
+    Ok(())
+}
+
+fn is_true(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::String(s) => s == "true" || s == "1",
+        Value::Number(n) => n.as_i64().unwrap_or(0) != 0,
+        _ => false,
+    }
+}
+
+/// ผู้ใช้กด "ไม่มีขั้นตอนนี้ (ข้าม)": บันทึกเป็นข้ามพร้อมเหตุผล (ไม่มีผลต่อสถานะอื่น)
+pub fn mark_maint_workflow_step_skipped(conn: &Connection, workflow_id: &str, step_no: i64, user_name: &str) -> R<()> {
+    upsert_maint_workflow_step(conn, workflow_id, step_no, "-", "", "ข้ามขั้นตอน", "[]", "", user_name)?;
+    set_maint_workflow_step_letters(conn, workflow_id, step_no, "skip")
+}
+
+/// ยกเลิกการข้ามที่ผู้ใช้กดเอง (ไม่แตะขั้นที่ระบบข้ามให้อัตโนมัติ)
+pub fn unmark_maint_workflow_step_skipped(conn: &Connection, workflow_id: &str, step_no: i64) -> R<()> {
+    conn.execute(
+        "UPDATE maint_workflow_steps SET note='',letter_no='',letters='' WHERE workflow_id=? AND step_no=? AND letters='skip'",
+        params![workflow_id, step_no],
     )?;
     Ok(())
 }
@@ -143,6 +173,23 @@ pub fn auto_skip_maint_workflow_steps(conn: &Connection, workflow_id: &str, targ
     Ok(())
 }
 
+/// ทำความสะอาดรายการหนังสือ [{no,date,note}] -> JSON (ตัดแถวว่าง, จำกัดความยาว)
+pub fn normalize_step_letters(v: &Value) -> String {
+    let arr: Vec<Value> = match v {
+        Value::Array(a) => a.clone(),
+        Value::String(s) => serde_json::from_str::<Value>(s).ok().and_then(|x| x.as_array().cloned()).unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    let cut = |x: &Value, k: &str, n: usize| -> String { to_string(x.get(k).unwrap_or(&Value::Null)).trim().chars().take(n).collect() };
+    let out: Vec<Value> = arr
+        .iter()
+        .map(|x| json!({"no": cut(x, "no", 200), "date": cut(x, "date", 20), "note": cut(x, "note", 300)}))
+        .filter(|x| !x["no"].as_str().unwrap_or("").is_empty() || !x["date"].as_str().unwrap_or("").is_empty() || !x["note"].as_str().unwrap_or("").is_empty())
+        .take(200)
+        .collect();
+    if out.is_empty() { String::new() } else { serde_json::to_string(&out).unwrap_or_default() }
+}
+
 /// Go: saveMaintWorkflowStep
 pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str) -> Res {
     let user = get_user_record(conn, user_name)?;
@@ -156,6 +203,23 @@ pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str)
     let Some((dept, status)) = row else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
     if status != "in_progress" { return Ok(denied("workflow นี้ปิดแล้ว")); }
+    if let Some(sk) = data.get("skipStep") {
+        if is_true(sk) {
+            mark_maint_workflow_step_skipped(conn, &wf_id, step_no, user_name)?;
+            if data.contains_key("remark") { set_maint_workflow_step_remark(conn, &wf_id, step_no, to_string(g("remark")).trim(), user_name)?; }
+            let ns = to_int(g("nextStep"));
+            if (1..=5).contains(&ns) {
+                conn.execute("UPDATE maint_workflow SET current_step=? WHERE workflow_id=?", params![ns, wf_id])?;
+            }
+            return Ok(json!({"status":"success","skipped":true,"nextStep":ns}));
+        } else {
+            unmark_maint_workflow_step_skipped(conn, &wf_id, step_no)?;
+            let ns = to_int(g("nextStep"));
+            if (1..=5).contains(&ns) {
+                conn.execute("UPDATE maint_workflow SET current_step=? WHERE workflow_id=?", params![ns, wf_id])?;
+            }
+        }
+    }
     let auto_skip_to = to_int(g("autoSkipToStep"));
     let auto_ok = (2..=5).contains(&auto_skip_to);
     if auto_ok { auto_skip_maint_workflow_steps(conn, &wf_id, auto_skip_to, user_name)?; }
@@ -177,6 +241,7 @@ pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str)
         return Ok(json!({"status":"success","skipped":true}));
     }
     upsert_maint_workflow_step(conn, &wf_id, step_no, &letter_no, &step_date, "", &files, &step_date_start, user_name)?;
+    set_maint_workflow_step_letters(conn, &wf_id, step_no, &normalize_step_letters(g("letters")))?;
     if has_remark_key { set_maint_workflow_step_remark(conn, &wf_id, step_no, &remark, user_name)?; }
     let sched_in = to_string(g("scheduledDate")).trim().to_string();
     if step_no == 3 && !sched_in.is_empty() {
@@ -232,7 +297,12 @@ pub fn complete_maint_workflow(ctx: &Ctx, conn: &Connection, data: &JMap, user_n
     if status != "in_progress" { return Ok(denied("workflow นี้ปิดแล้ว")); }
     let mut step5_files = json_string(g("files"));
     if step5_files.is_empty() { step5_files = "[]".into(); }
-    upsert_maint_workflow_step(conn, &wf_id, 5, &to_string(g("letterNo")), to_string(g("stepDate")).trim(), "", &step5_files, "", user_name)?;
+    if data.get("skipStep").map(is_true).unwrap_or(false) {
+        mark_maint_workflow_step_skipped(conn, &wf_id, 5, user_name)?;
+    } else {
+        upsert_maint_workflow_step(conn, &wf_id, 5, &to_string(g("letterNo")), to_string(g("stepDate")).trim(), "", &step5_files, "", user_name)?;
+        set_maint_workflow_step_letters(conn, &wf_id, 5, &normalize_step_letters(g("letters")))?;
+    }
     if data.contains_key("remark") {
         set_maint_workflow_step_remark(conn, &wf_id, 5, to_string(g("remark")).trim(), user_name)?;
     }
@@ -285,8 +355,22 @@ pub fn cancel_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
     Ok(ok_status())
 }
 
+/// เปิด workflow ที่ปิดงานแล้วกลับมาแก้ไข (ข้อมูลทุกขั้นคงเดิม ต้องกด "บันทึกและปิดงาน" ใหม่เพื่ออัปเดตผลบำรุงรักษา)
+pub fn reopen_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &str) -> Res {
+    let user = get_user_record(conn, user_name)?;
+    let row = conn
+        .query_row("SELECT department,status FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?)))
+        .optional()?;
+    let Some((dept, status)) = row else { return Ok(denied("ไม่พบ workflow")) };
+    if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
+    if status != "completed" { return Ok(denied("workflow นี้ยังไม่ได้ปิดงาน")); }
+    conn.execute("UPDATE maint_workflow SET status='in_progress',completed_at='' WHERE workflow_id=?", params![workflow_id])?;
+    log_action(conn, "MAINT_WORKFLOW", &format!("เปิดแก้ไข workflow {}", workflow_id), user_name);
+    Ok(ok_status())
+}
+
 pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
-    if !matches!(method, "startMaintWorkflow" | "saveMaintWorkflowStep" | "completeMaintWorkflow" | "cancelMaintWorkflow") {
+    if !matches!(method, "startMaintWorkflow" | "saveMaintWorkflowStep" | "completeMaintWorkflow" | "cancelMaintWorkflow" | "reopenMaintWorkflow") {
         return None;
     }
     let run = || -> R<Value> {
@@ -295,6 +379,7 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
             "startMaintWorkflow" => start_maint_workflow(&conn, &arg_map(args, 0), &arg_str(args, 1)),
             "saveMaintWorkflowStep" => save_maint_workflow_step(&conn, &arg_map(args, 0), &arg_str(args, 1)),
             "completeMaintWorkflow" => complete_maint_workflow(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1)),
+            "reopenMaintWorkflow" => reopen_maint_workflow(&conn, &arg_str(args, 0), &arg_str(args, 1)),
             _ => cancel_maint_workflow(&conn, &arg_str(args, 0), &arg_str(args, 1)),
         }
     };

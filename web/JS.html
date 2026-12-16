@@ -354,6 +354,18 @@ document.addEventListener("DOMContentLoaded", function() {
       setTimeout(() => window._setThaiYear(instance || this), 10);
     };
 
+    // กันปีในปฏิทินเด้งสลับ ค.ศ./พ.ศ.: flatpickr วาดช่องปีใหม่เป็น ค.ศ. ทุกครั้งที่เลือกวัน/เปิดปฏิทิน
+    // (เหตุการณ์ onChange/onOpen ไม่ได้ผูกกับการแก้ปี) จึงตรวจช่องปีของปฏิทินที่เปิดอยู่แล้วแสดงเป็น พ.ศ. เสมอ (เฉพาะการแสดงผล)
+    setInterval(function() {
+      var ys = document.querySelectorAll('.flatpickr-calendar.open .numInput.cur-year');
+      for (var i = 0; i < ys.length; i++) {
+        var inp = ys[i];
+        if (document.activeElement === inp) continue;
+        var v = parseInt(inp.value, 10);
+        if (!isNaN(v) && v > 1000 && v < 2500) inp.value = v + 543;
+      }
+    }, 120);
+
     window._thMonthsFull = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
 
     window.formatMonthTH = function(y, m) {
@@ -436,6 +448,7 @@ document.addEventListener("DOMContentLoaded", function() {
         onChange: function(selectedDates, dateStr, instance) {
           window._syncFlatpickrThDisplay(instance);
         },
+        onOpen: window._adjustYearDisplay,
         onYearChange: window._adjustYearDisplay,
         onMonthChange: window._adjustYearDisplay,
         formatDate: function(date, format) {
@@ -6398,7 +6411,9 @@ window.toggleMaintSubRows = function(rowId, evt) {
       if (el._flatpickr) el._flatpickr.destroy();
       var config = {
         altInput: true, altFormat: 'TH', dateFormat: 'Y-m-d',
-        onReady: window._adjustYearDisplay, onYearChange: window._adjustYearDisplay, onMonthChange: window._adjustYearDisplay,
+        disableMobile: true,
+        onReady: window._adjustYearDisplay, onOpen: window._adjustYearDisplay, onChange: window._adjustYearDisplay,
+        onYearChange: window._adjustYearDisplay, onMonthChange: window._adjustYearDisplay,
         formatDate: function(date, format) {
           if (format === 'TH') return String(date.getDate()).padStart(2, '0') + '/' + String(date.getMonth() + 1).padStart(2, '0') + '/' + window.toBeYear(date.getFullYear());
           return flatpickr.formatDate(date, format);
@@ -6459,6 +6474,9 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window._mwfStepShouldSave = function(step, payload, wf) {
       var sd = window._mwfStepData(wf, step);
+      if (window._mwfIsManualSkip(sd) && payload.skipStep === undefined) {
+        return String(payload.remark || '').trim() !== String(sd.Remark || '').trim();
+      }
       var hasRemark = String(payload.remark || '').trim() !== '' || String(sd.Remark || '').trim() !== '';
       return (window._mwfStepHasData(step, payload) || hasRemark) && window._mwfStepChanged(step, payload, wf);
     };
@@ -6469,6 +6487,10 @@ window.toggleMaintSubRows = function(rowId, evt) {
       if (String(payload.stepDate || '').trim() !== String(sd.StepDate || '').trim()) return true;
       if (String(payload.stepDateStart || '').trim() !== String(sd.StepDateStart || sd.stepDateStart || '').trim()) return true;
       if (String(payload.remark || '').trim() !== String(sd.Remark || '').trim()) return true;
+      if (payload.letters !== undefined && payload.letters !== '[]' && String(payload.letters || '') !== String(sd.Letters || '')) {
+        var _sl = JSON.stringify(window._mwfParseLetters(sd).map(function(x) { return { no: x.no || '', date: x.date || '', note: x.note || '' }; }).filter(function(x) { return x.no || x.date || x.note; }));
+        if (String(payload.letters) !== _sl) return true;
+      }
       var savedFiles = window._mwfParseStepFiles(sd);
       try {
         var newFiles = payload.files ? JSON.parse(payload.files) : [];
@@ -6503,21 +6525,28 @@ window.toggleMaintSubRows = function(rowId, evt) {
       if (!wf.Steps) wf.Steps = [];
       var existing = wf.Steps.find(function(s) { return Number(s.StepNo) === Number(payload.stepNo); });
       var now = new Date().toISOString();
-      if (existing) {
+      if (existing && window._mwfIsManualSkip(existing) && payload.skipStep === undefined) {
+        existing.Remark = payload.remark || '';
+        existing.UpdatedAt = now;
+      } else if (existing) {
         existing.LetterNo = payload.letterNo || '';
         existing.StepDate = payload.stepDate || '';
         existing.StepDateStart = payload.stepDateStart || '';
         existing.Files = payload.files || '[]';
         existing.Remark = payload.remark || '';
-        existing.Note = '';
+        existing.Letters = payload.skipStep ? 'skip' : (payload.letters || '');
+        existing.Note = payload.skipStep ? 'ข้ามขั้นตอน' : '';
+        if (payload.skipStep) existing.LetterNo = '-';
         existing.UpdatedAt = now;
       } else {
         wf.Steps.push({
           WorkflowID: wfId, StepNo: payload.stepNo,
           LetterNo: payload.letterNo || '', StepDate: payload.stepDate || '',
           StepDateStart: payload.stepDateStart || '', Files: payload.files || '[]',
-          Remark: payload.remark || '', Note: '', UpdatedAt: now
+          Remark: payload.remark || '', Letters: payload.skipStep ? 'skip' : (payload.letters || ''),
+          Note: payload.skipStep ? 'ข้ามขั้นตอน' : '', UpdatedAt: now
         });
+        if (payload.skipStep) wf.Steps[wf.Steps.length - 1].LetterNo = '-';
       }
       if (payload.scheduledDate) wf.ScheduledDate = payload.scheduledDate;
       var ns = parseInt(payload.nextStep, 10);
@@ -6531,6 +6560,121 @@ window.toggleMaintSubRows = function(rowId, evt) {
         if (el) el.disabled = window.mwfUi.saving;
       });
       if (!on) window._mwfShowSaveStatus(false);
+    };
+
+
+    // ===== หนังสือหลายฉบับต่อขั้นตอน + ปุ่มข้ามขั้นตอน =====
+    window._mwfIsManualSkip = function(sd) {
+      return !!sd && String(sd.Note || '').trim() === 'ข้ามขั้นตอน' && String(sd.Letters || '').trim() === 'skip';
+    };
+
+    window._mwfParseLetters = function(sd) {
+      var arr = [];
+      try {
+        var raw = String((sd && sd.Letters) || '').trim();
+        if (raw && raw !== 'skip') { var p = JSON.parse(raw); if (Array.isArray(p)) arr = p; }
+      } catch (e) {}
+      if (!arr.length && sd) {
+        var ln = String(sd.LetterNo || '').trim();
+        if (ln && ln !== '-') arr = [{ no: ln, date: window.formatForDateInput(sd.StepDate || ''), note: '' }];
+      }
+      return arr;
+    };
+
+    window._mwfLetterRowHtml = function(l, idx, ro) {
+      var inp = 'w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm';
+      return '<div class="mwf-lt-row grid grid-cols-12 gap-2 items-start p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-700">' +
+        '<div class="col-span-12 sm:col-span-4"><label class="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">เลขที่หนังสือ ฉบับที่ ' + (idx + 1) + '</label>' +
+        '<input type="text" class="mwf-lt-no ' + inp + '" value="' + window.esc(l.no || '') + '"' + ro + '></div>' +
+        '<div class="col-span-6 sm:col-span-3"><label class="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">วันที่หนังสือ</label>' +
+        '<input type="text" class="mwf-lt-date date-th ' + inp + '" data-date="' + window.esc(window.formatForDateInput(l.date || '')) + '"' + ro + '></div>' +
+        '<div class="col-span-12 sm:col-span-4"><label class="text-[10px] font-bold text-slate-400 uppercase block mb-0.5">หมายเหตุ (เช่น ภาค/สาขา)</label>' +
+        '<input type="text" maxlength="300" class="mwf-lt-note ' + inp + '" value="' + window.esc(l.note || '') + '"' + ro + '></div>' +
+        '<div class="col-span-6 sm:col-span-1 flex sm:justify-end sm:pt-5">' + (ro ? '' :
+        '<button type="button" onclick="window.mwfRemoveLetter(this)" title="ลบหนังสือฉบับนี้" class="px-3 py-2 rounded-xl text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-900/20 transition"><i class="fa-solid fa-trash-can"></i></button>') +
+        '</div></div>';
+    };
+
+    window._mwfLettersBlockHtml = function(sd, ro) {
+      var letters = window._mwfParseLetters(sd);
+      if (!letters.length) letters = [{ no: '', date: '', note: '' }];
+      var h = '<div class="mb-3"><div class="flex items-center justify-between mb-2">' +
+        '<p class="text-xs font-bold text-slate-500 uppercase"><i class="fa-solid fa-envelope-open-text mr-1"></i>รายการหนังสือ <span id="mwfLettersCount" class="normal-case font-semibold text-slate-400"></span></p>' +
+        (ro ? '' : '<button type="button" onclick="window.mwfAddLetter()" class="text-xs font-bold text-royal-600 dark:text-royal-400 px-3 py-1.5 rounded-lg bg-royal-50 dark:bg-royal-900/30 hover:bg-royal-100 transition"><i class="fa-solid fa-plus mr-1"></i>เพิ่มหนังสือ</button>') +
+        '</div><div id="mwfLetters" class="space-y-2">';
+      letters.forEach(function(l, i) { h += window._mwfLetterRowHtml(l, i, ro); });
+      return h + '</div></div>';
+    };
+
+    window._mwfInitLetterRows = function() {
+      var rows = document.querySelectorAll('#mwfLetters .mwf-lt-row');
+      rows.forEach(function(row, i) {
+        var d = row.querySelector('.mwf-lt-date');
+        if (d && !d._flatpickr) { d.id = 'mwfLtDate' + Date.now() + '_' + i; window.initFPAndSetDate(d, d.getAttribute('data-date') || ''); }
+        var lbl = row.querySelector('label'); if (lbl) lbl.textContent = 'เลขที่หนังสือ ฉบับที่ ' + (i + 1);
+      });
+      var c = document.getElementById('mwfLettersCount');
+      if (c) { var n = window._mwfCollectLetters().filter(function(x) { return x.no || x.date; }).length; c.textContent = n ? '(' + n + ' ฉบับ)' : ''; }
+    };
+
+    window._mwfCollectLetters = function() {
+      var out = [];
+      document.querySelectorAll('#mwfLetters .mwf-lt-row').forEach(function(row) {
+        var no = (row.querySelector('.mwf-lt-no').value || '').trim();
+        var de = row.querySelector('.mwf-lt-date');
+        var date = de ? String(de.value || '').trim() : '';
+        var note = (row.querySelector('.mwf-lt-note').value || '').trim();
+        if (no || date || note) out.push({ no: no, date: date, note: note });
+      });
+      return out;
+    };
+
+    window.mwfAddLetter = function() {
+      var box = document.getElementById('mwfLetters'); if (!box) return;
+      box.insertAdjacentHTML('beforeend', window._mwfLetterRowHtml({ no: '', date: '', note: '' }, box.children.length, ''));
+      window._mwfInitLetterRows();
+      var last = box.lastElementChild && box.lastElementChild.querySelector('.mwf-lt-no'); if (last) last.focus();
+    };
+
+    window.mwfRemoveLetter = function(btn) {
+      var row = btn.closest('.mwf-lt-row'); var box = document.getElementById('mwfLetters');
+      if (!row || !box) return;
+      if (box.children.length <= 1) {
+        row.querySelectorAll('input').forEach(function(i) { i.value = ''; if (i._flatpickr) i._flatpickr.clear(); });
+      } else { row.remove(); }
+      window._mwfInitLetterRows();
+      window._mwfTriggerAutosave();
+    };
+
+    window.mwfToggleSkip = function(skip) {
+      if (window.mwfUi.readOnly || window.mwfUi.saving) return;
+      var step = window.mwfUi.step;
+      var wfId = document.getElementById('mwfWorkflowId').value;
+      var wf = window._mwfGetWorkflow(wfId);
+      var go = function() {
+        var remarkEl = document.getElementById('mwfRemark');
+        var payload = { workflowId: wfId, stepNo: step, skipStep: !!skip, remark: remarkEl ? remarkEl.value.trim() : '', letterNo: '', stepDate: '', stepDateStart: '', files: '[]', letters: '' };
+        payload.nextStep = window._mwfComputeNextStep(wf, step, payload);
+        window._mwfRpc('saveMaintWorkflowStep', payload, window.currentUser.username, function() {
+          window._mwfPatchLocalWorkflow(payload);
+          window.renderMwfStepper(wf); window.renderMwfStepBody(wf); window.updateMwfNavButtons(wf); window._mwfUpdateTitle(wf);
+          window.showToast(skip ? 'ทำเครื่องหมายข้ามขั้นตอนนี้แล้ว' : 'ยกเลิกการข้ามแล้ว');
+        });
+      };
+      if (skip && window._mwfStepHasRealData(wf, step)) {
+        Swal.fire({ title: 'ข้ามขั้นตอนนี้?', text: 'ข้อมูลที่กรอกไว้ในขั้นตอนนี้ (หนังสือ/วันที่/ไฟล์) จะถูกล้าง', icon: 'warning', showCancelButton: true, confirmButtonText: 'ข้าม', cancelButtonText: 'ยกเลิก' })
+          .then(function(r) { if (r.isConfirmed) go(); });
+      } else { go(); }
+    };
+
+    window._mwfSkipBarHtml = function(sd, ro) {
+      var skipped = window._mwfIsManualSkip(sd);
+      if (skipped) {
+        return '<div class="mb-3 p-3 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-wrap items-center justify-between gap-2">' +
+          '<span class="text-sm font-bold text-slate-500"><i class="fa-solid fa-forward-step mr-1"></i>ข้ามขั้นตอนนี้ (ไม่มีขั้นตอนนี้) — ไม่มีผลต่อสถานะอื่น</span>' +
+          (ro ? '' : '<button type="button" onclick="window.mwfToggleSkip(false)" class="text-xs font-bold text-royal-600 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 hover:bg-royal-50 transition">ยกเลิกการข้าม</button>') + '</div>';
+      }
+      return ro ? '' : '<div class="mb-3 flex justify-end"><button type="button" onclick="window.mwfToggleSkip(true)" class="text-xs font-bold text-slate-500 px-3 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700 transition"><i class="fa-solid fa-forward-step mr-1"></i>ไม่มีขั้นตอนนี้ (ข้าม)</button></div>';
     };
 
     window._mwfStepHasRealData = function(wf, stepNo) {
@@ -6762,7 +6906,11 @@ window.toggleMaintSubRows = function(rowId, evt) {
           html += '<td style="border:1px solid #cbd5e1; padding:6px 4px; text-align:center; font-weight:bold;">' + st.no + '</td>';
           html += '<td style="border:1px solid #cbd5e1; padding:6px 8px;">' + window.esc(st.title) + '</td>';
           html += '<td style="border:1px solid #cbd5e1; padding:6px 4px; text-align:center; color:' + state.color + '; font-weight:bold; white-space:nowrap;">' + window.esc(state.label) + '</td>';
-          html += '<td style="border:1px solid #cbd5e1; padding:6px 8px;">' + (letter ? window.esc(letter) : '<span style="color:#94a3b8;">-</span>') + '</td>';
+          var ltArr = window._mwfParseLetters(sd);
+          var letterHtml = ltArr.length > 1
+            ? ltArr.map(function(l) { return window.esc(l.no || '-') + (l.note ? ' <span style="color:#64748b;">(' + window.esc(l.note) + ')</span>' : ''); }).join('<br>')
+            : (letter ? window.esc(letter) : '<span style="color:#94a3b8;">-</span>');
+          html += '<td style="border:1px solid #cbd5e1; padding:6px 8px;">' + letterHtml + '</td>';
           html += '<td style="border:1px solid #cbd5e1; padding:6px 8px; text-align:center; white-space:nowrap;">' + (dateDisp ? window.esc(dateDisp) : '<span style="color:#94a3b8;">-</span>') + '</td>';
           var remarkTxt = String(sd.Remark || '').trim();
           html += '<td style="border:1px solid #cbd5e1; padding:6px 8px; word-break:break-word;">' + (remarkTxt ? window.esc(remarkTxt) : '<span style="color:#94a3b8;">-</span>') + '</td>';
@@ -6825,7 +6973,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       document.getElementById('mwfDept').value = wf.Department || '';
       document.getElementById('mwfSchedDate').value = wf.ScheduledDate || '';
       document.getElementById('mwfTotalCycles').value = totalCycles || '';
-      document.getElementById('mwfInfo').innerHTML = window.esc(title || wf.GroupKey) + ' · รอบที่ ' + window.esc(wf.VisitNo) + ' (สัญญา)';
+      document.getElementById('mwfInfo').innerHTML = window.esc(title || wf.GroupKey) + ' · รอบการบำรุงรักษาที่ ' + window.esc(wf.VisitNo) + (totalCycles ? '/' + window.esc(totalCycles) : '') + ' (สัญญา)';
       window.mwfUi.readOnly = !window.checkAccess(wf.Department);
       window._mwfNormalizeProgress(wf);
       window.mwfUi.step = parseInt(wf.CurrentStep, 10) || 1;
@@ -6853,9 +7001,13 @@ window.toggleMaintSubRows = function(rowId, evt) {
     window._mwfComputeNextStep = function(wf, savedStepNo, savedPayload) {
       var highest = 0;
       for (var i = 1; i <= 5; i++) {
-        if (Number(i) === Number(savedStepNo) && savedPayload && window._mwfStepHasData(i, savedPayload)) {
+        if (Number(i) === Number(savedStepNo) && savedPayload && savedPayload.skipStep === true) {
           highest = Math.max(highest, i);
-        } else if (window._mwfStepHasRealData(wf, i)) {
+        } else if (Number(i) === Number(savedStepNo) && savedPayload && savedPayload.skipStep === false && !window._mwfStepHasData(i, savedPayload)) {
+          continue;
+        } else if (Number(i) === Number(savedStepNo) && savedPayload && window._mwfStepHasData(i, savedPayload)) {
+          highest = Math.max(highest, i);
+        } else if (window._mwfStepHasRealData(wf, i) || window._mwfIsManualSkip(window._mwfStepData(wf, i))) {
           highest = Math.max(highest, i);
         }
       }
@@ -6894,11 +7046,14 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var ro = window.mwfUi.readOnly ? ' disabled readonly' : '';
       var h = '<h3 class="font-bold text-royal-800 dark:text-royal-300 text-lg mb-3">' + def.no + '. ' + def.title + '</h3>';
       if (def.hasLetter) {
-        h += '<div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-3">' +
-          '<div><label class="text-xs font-bold text-slate-500 uppercase mb-1 block">เลขที่หนังสือ</label>' +
-          '<input type="text" id="mwfLetterNo" value="' + window.esc(sd.LetterNo || '') + '" class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"' + ro + '></div>' +
-          '<div><label class="text-xs font-bold text-slate-500 uppercase mb-1 block">วันที่ (ไม่บังคับ)</label>' +
-          '<input type="text" id="mwfStepDate" class="date-th w-full p-3 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"' + ro + '></div></div>';
+        h += window._mwfSkipBarHtml(sd, !!window.mwfUi.readOnly);
+        if (window._mwfIsManualSkip(sd)) {
+          h += window._mwfRemarkHtml(sd, ro).replace('หมายเหตุ (ไม่บังคับ)', 'เหตุผลที่ข้าม (ไม่บังคับ)');
+          document.getElementById('mwfStepBody').innerHTML = h;
+          window._mwfBindAutosave();
+          return;
+        }
+        h += window._mwfLettersBlockHtml(sd, ro);
       } else if (step === 3) {
         // ขั้น 3: วันที่ทั้งหมดอยู่ในบล็อก "วันดำเนินการล้างแผง" ด้านล่าง
       } else {
@@ -6937,6 +7092,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       h += window._mwfFilesBlockHtml(!!window.mwfUi.readOnly);
       document.getElementById('mwfStepBody').innerHTML = h;
       if (document.getElementById('mwfStepDate')) window.initFPAndSetDate('mwfStepDate', sd.StepDate || '');
+      window._mwfInitLetterRows();
       window._mwfRefreshStepFiles(wf, step, sd);
       window._mwfBindAutosave();
     };
@@ -6952,6 +7108,13 @@ window.toggleMaintSubRows = function(rowId, evt) {
         el.addEventListener('input', handler);
         el.addEventListener('change', handler);
       });
+      var ltEl = document.getElementById('mwfLetters');
+      if (ltEl && !ltEl._mwfBound) {
+        ltEl._mwfBound = true;
+        var lh = function() { window._mwfInitLetterRows(); window._mwfTriggerAutosave(); };
+        ltEl.addEventListener('input', lh);
+        ltEl.addEventListener('change', lh);
+      }
       var filesEl = document.getElementById('mwfStepFiles');
       if (filesEl && !filesEl._mwfBound) {
         filesEl._mwfBound = true;
@@ -6968,6 +7131,8 @@ window.toggleMaintSubRows = function(rowId, evt) {
       document.getElementById('mwfBtnPrev').classList.toggle('hidden', step <= 1);
       document.getElementById('mwfBtnCancel').classList.toggle('hidden', ro || !wf || wf.Status !== 'in_progress');
       document.getElementById('mwfBtnComplete').classList.toggle('hidden', step !== 5 || ro);
+      var reopenBtn = document.getElementById('mwfBtnReopen');
+      if (reopenBtn) reopenBtn.classList.toggle('hidden', ro || !wf || wf.Status !== 'completed');
     };
 
     window._mwfCollectStepPayload = function(step) {
@@ -6975,12 +7140,19 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var payload = {
         workflowId: document.getElementById('mwfWorkflowId').value,
         stepNo: step,
-        letterNo: def.hasLetter && document.getElementById('mwfLetterNo') ? document.getElementById('mwfLetterNo').value : '',
+        letterNo: '',
         stepDate: document.getElementById('mwfStepDate') ? document.getElementById('mwfStepDate').value : '',
         stepDateStart: '',
         remark: document.getElementById('mwfRemark') ? document.getElementById('mwfRemark').value.trim() : '',
         files: JSON.stringify(window._mwfCollectStepFiles())
       };
+      if (def.hasLetter && document.getElementById('mwfLetters')) {
+        var lts = window._mwfCollectLetters();
+        payload.letters = JSON.stringify(lts);
+        payload.letterNo = lts.map(function(x) { return x.no; }).filter(Boolean).join(', ');
+        var ds = lts.map(function(x) { return x.date; }).filter(Boolean).sort();
+        payload.stepDate = ds.length ? ds[ds.length - 1] : '';
+      }
       if (Number(step) === 3) {
         var dates = window.getMwfFinalActualDates();
         if (dates && dates.end) {
@@ -7092,12 +7264,15 @@ window.toggleMaintSubRows = function(rowId, evt) {
       }
       var stepFiles = window._mwfCollectStepFiles();
       if (stepFiles === null) return;
+      var step5 = window.mwfUi.step === 5 ? window._mwfCollectStepPayload(5) : { letterNo: String(window._mwfStepData(wf, 5).LetterNo || '') === '-' ? '' : String(window._mwfStepData(wf, 5).LetterNo || ''), stepDate: String(window._mwfStepData(wf, 5).StepDate || ''), letters: String(window._mwfStepData(wf, 5).Letters || '') === 'skip' ? '' : String(window._mwfStepData(wf, 5).Letters || '') };
       window.showLoadingOverlay('กำลังบันทึก...');
       var wfPrimaryPid = (wf && wf.TargetProjectIds) ? String(wf.TargetProjectIds).split(',')[0].trim() : '';
       var payload = {
         workflowId: document.getElementById('mwfWorkflowId').value,
-        letterNo: document.getElementById('mwfLetterNo') ? document.getElementById('mwfLetterNo').value : '',
-        stepDate: document.getElementById('mwfStepDate') ? document.getElementById('mwfStepDate').value : '',
+        letterNo: step5.letterNo,
+        stepDate: step5.stepDate,
+        letters: step5.letters || '',
+        skipStep: window._mwfIsManualSkip(window._mwfStepData(wf, 5)),
         actualDate: actual,
         actualDateStart: actualDateStart,
         scheduledDate: (wf && wf.ScheduledDate) || document.getElementById('mwfSchedDate').value || '',
@@ -7111,6 +7286,27 @@ window.toggleMaintSubRows = function(rowId, evt) {
         window.showToast('บันทึกรอบบำรุงรักษาสำเร็จ');
         window.fetchData();
       }, function(msg) { Swal.close(); Swal.fire('ผิดพลาด', msg, 'error'); });
+    };
+
+    window.reopenMaintWorkflowConfirm = function() {
+      Swal.fire({
+        title: 'เปิดแก้ไข workflow นี้?',
+        html: 'ข้อมูลทุกขั้นตอนยังอยู่ครบ แก้ไขได้ตามต้องการ<br>เมื่อแก้เสร็จต้องกด <b>"บันทึกและปิดงาน"</b> อีกครั้ง เพื่ออัปเดตผลการบำรุงรักษา',
+        icon: 'question', showCancelButton: true, confirmButtonText: 'เปิดแก้ไข', cancelButtonText: 'ยกเลิก'
+      }).then(function(r) {
+        if (!r.isConfirmed) return;
+        var wfId = document.getElementById('mwfWorkflowId').value;
+        window._mwfRpc('reopenMaintWorkflow', wfId, window.currentUser.username, function() {
+          var wf = window._mwfGetWorkflow(wfId);
+          if (wf) { wf.Status = 'in_progress'; wf.CompletedAt = ''; }
+          window.renderMwfStepper(wf);
+          window.renderMwfStepBody(wf);
+          window.updateMwfNavButtons(wf);
+          window._mwfUpdateTitle(wf);
+          window.showToast('เปิดแก้ไขแล้ว — แก้ไขแล้วกด "บันทึกและปิดงาน" อีกครั้ง');
+          window.fetchData();
+        });
+      });
     };
 
     window.cancelMaintWorkflowConfirm = function() {
@@ -7322,7 +7518,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         var progress = r.ctx.washesDone + '/' + r.ctx.totalExpectedRounds;
         var badge = r.full
           ? '<span class="text-[11px] px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-700 text-slate-500 font-bold">ครบรอบแล้ว</span>'
-          : '<span class="text-[11px] px-2.5 py-1 rounded-full bg-royal-50 dark:bg-royal-900/30 text-royal-600 dark:text-royal-400 font-bold">' + progress + ' · รอบที่ ' + r.ctx.visitNo + '</span>';
+          : '<span class="text-[11px] px-2.5 py-1 rounded-full bg-royal-50 dark:bg-royal-900/30 text-royal-600 dark:text-royal-400 font-bold">' + 'รอบที่ ' + r.ctx.visitNo + (r.ctx.totalExpectedRounds ? '/' + r.ctx.totalExpectedRounds : '') + '</span>';
         var can = r.canEdit && !r.full;
         var chk = can ? '<input type="checkbox" class="mwnm-chk" data-pid="' + window.esc(spId) + '"' + (state.sel[spId] ? ' checked' : '') + '>' : '<span class="text-slate-300">—</span>';
         var dateCell = can
@@ -7494,8 +7690,8 @@ window.toggleMaintSubRows = function(rowId, evt) {
         }
       }
       document.getElementById('maintInfo').innerHTML = subSiteOnly
-        ? '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, pInfo) + '</span>บันทึกวันล้างแผง รอบที่ ' + vNo + ' (เฉพาะสาขานี้)'
-        : '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, pInfo) + '</span>บันทึกข้อมูลรอบที่ ' + vNo; 
+        ? '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, pInfo) + '</span>บันทึกวันล้างแผง รอบการบำรุงรักษาที่ ' + vNo + (totalCycles ? '/' + totalCycles : '') + ' (เฉพาะสาขานี้)'
+        : '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, pInfo) + '</span>บันทึกข้อมูลรอบการบำรุงรักษาที่ ' + vNo + (totalCycles ? '/' + totalCycles : ''); 
 
       document.getElementById('maintExtraFiles').innerHTML = ''; window.showModal('maintModal');
       setTimeout(window.refreshMaintCtxFiles, 50);
@@ -7543,7 +7739,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           window.MAINT_WORKFLOW_STEPS.forEach(function(st) {
             var sd = window._mwfStepData(wf, st.no);
             h += '<li class="bg-white dark:bg-slate-800 p-2 rounded-lg border border-slate-100 dark:border-slate-700"><span class="font-bold text-royal-700 dark:text-royal-300">' + st.no + '. ' + st.title + '</span>';
-            if (sd.LetterNo) h += ' <span class="text-slate-500">เลขที่ ' + window.esc(sd.LetterNo) + '</span>';
+            if (sd.LetterNo && sd.LetterNo !== '-') h += ' <span class="text-slate-500">เลขที่ ' + window.esc(sd.LetterNo) + '</span>';
+            if (window._mwfIsManualSkip(sd)) h += ' <span class="text-slate-400">· ข้าม</span>';
             var stepDateDisp = window.formatMaintWorkflowStepDateDisp(sd);
             if (stepDateDisp) h += ' <span class="text-slate-500">· ' + window.esc(stepDateDisp) + '</span>';
             var stepFiles = window._mwfParseStepFiles(sd);
@@ -7676,8 +7873,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         }
       }
       document.getElementById('maintInfo').innerHTML = isNwSub
-        ? '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, p) + '</span>แก้ไขวันล้างแผง รอบที่ ' + window.esc(vNo)
-        : '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, p) + '</span>แก้ไขข้อมูลรอบที่ ' + window.esc(vNo);
+        ? '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, p) + '</span>แก้ไขวันล้างแผง รอบการบำรุงรักษาที่ ' + window.esc(vNo) + (tC ? '/' + tC : '')
+        : '<span class="text-royal-600 dark:text-royal-400 block mb-1">' + window.withTrialSuffixHtml(pNameStr, p) + '</span>แก้ไขข้อมูลรอบการบำรุงรักษาที่ ' + window.esc(vNo) + (tC ? '/' + tC : '');
       window.setMaintCalcSchedDate(sDate);
       const startKey = window.formatForDateInput(aDateStart);
       const endKey = window.formatForDateInput(aDate);

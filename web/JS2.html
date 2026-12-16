@@ -4319,7 +4319,7 @@ window.buildMaintPdfCycleLabel = function(m, p, tC) {
 
 window.formatMaintPdfDateLine = function(m, p, tC, seqNo) {
     var visitNo = m.displayVisitNo || m.VisitNo || m.visitNo;
-    var visitLabel = visitNo ? 'รอบที่ ' + visitNo : 'ครั้งที่ ' + seqNo;
+    var visitLabel = visitNo ? 'รอบที่ ' + visitNo + (tC ? '/' + tC : '') : 'ครั้งที่ ' + seqNo;
     var dateStr = window.formatMaintActualDateDisplay(m);
     var cycleLabel = window.buildMaintPdfCycleLabel(m, p, tC);
     return visitLabel + ' · ' + dateStr + (cycleLabel ? ' · ' + cycleLabel : '');
@@ -4345,7 +4345,7 @@ window.formatMaintPdfActualDateHtml = function(m, opts) {
 
 window.buildMaintPdfDateLineRowHtml = function(m, p, tC, seqNo, listIdx) {
     var visitNo = m.displayVisitNo || m.VisitNo || m.visitNo;
-    var visitLabel = visitNo ? 'รอบที่ ' + visitNo : 'ครั้งที่ ' + seqNo;
+    var visitLabel = visitNo ? 'รอบที่ ' + visitNo + (tC ? '/' + tC : '') : 'ครั้งที่ ' + seqNo;
     var dateCell = window.formatMaintPdfActualDateHtml(m, { fontSize: '11px' });
     var cycleLabel = window.buildMaintPdfCycleLabel(m, p, tC);
     return '<tr class="pdf-date-line-row">' +

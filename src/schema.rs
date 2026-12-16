@@ -257,6 +257,7 @@ const BASE_SCHEMA_STMTS: [&str; 21] = [
 			files TEXT DEFAULT '[]',
 			step_date_start TEXT DEFAULT '',
 			remark TEXT DEFAULT '',
+			letters TEXT DEFAULT '',
 			PRIMARY KEY (workflow_id, step_no)
 		);"#,
     r#"CREATE TABLE IF NOT EXISTS license_types (
@@ -382,6 +383,7 @@ pub fn migrate_schema(conn: &Connection) -> R<()> {
         ("maint_workflow_steps", "files TEXT DEFAULT '[]'"),
         ("maint_workflow_steps", "step_date_start TEXT DEFAULT ''"),
         ("maint_workflow_steps", "remark TEXT DEFAULT ''"),
+        ("maint_workflow_steps", "letters TEXT DEFAULT ''"),
         ("dept_vault", "contact_line TEXT DEFAULT ''"),
         ("dept_vault", "scope TEXT NOT NULL DEFAULT 'dept'"),
         ("dept_vault", "project_id TEXT DEFAULT ''"),
