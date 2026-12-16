@@ -109,9 +109,12 @@ pub fn is_newer(candidate: &str, current: &str) -> bool {
 }
 
 fn agent() -> ureq::Agent {
+    // ใช้ที่เก็บใบรับรองของ Windows (รวม CA ขององค์กรที่ตรวจ HTTPS/proxy) แทนชุด root ที่ฝังมากับโปรแกรม
+    // — แก้ error "invalid peer certificate: UnknownIssuer" บนเครือข่าย กฟภ.
     ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(900)))
         .user_agent(format!("sam-server/{}", APP_VERSION))
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
         .build()
         .into()
 }

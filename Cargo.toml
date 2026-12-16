@@ -1,6 +1,6 @@
 [package]
 name = "sam-server"
-version = "1.0.9"
+version = "1.0.10"
 edition = "2021"
 description = "Solar Asset Manager (SAM) - PEA NEXUS O&M server (Rust + SQLite)"
 license = "UNLICENSED"
@@ -26,7 +26,7 @@ tokio = { version = "1.54.2", features = ["full"] }
 tokio-util = { version = "0.7.20", features = ["io"] }
 include_dir = "0.7"
 tower-http = { version = "0.7.1", default-features = false, features = ["compression-gzip"] }
-ureq = { version = "3.6.0", features = ["json"] }
+ureq = { version = "3.6.0", features = ["json", "platform-verifier"] }
 uuid = "1.29.3"
 zip = "9.9.0"
 
