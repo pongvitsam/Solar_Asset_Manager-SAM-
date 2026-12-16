@@ -750,6 +750,7 @@ document.addEventListener("DOMContentLoaded", function() {
         }
       } else if (badge) badge.remove();
       form.dataset.readonly = readOnly ? '1' : '';
+      if (typeof window.updateDetailViewActions === 'function') window.updateDetailViewActions(readOnly);
       if (!readOnly) {
         var omBtn = document.getElementById('btnProjectOmAdd');
         if (omBtn && omBtn.classList.contains('auth-required')) {
@@ -3673,99 +3674,194 @@ document.addEventListener("DOMContentLoaded", function() {
       return html;
     };
 
-    window.renderDeptVault = function() {
-      if (window.deptVaultLoading) return;
-      var grid = document.getElementById('dvCardGrid');
-      var banner = document.getElementById('dvStatusBanner');
-      if (!grid) return;
+    // ===== หน้า "ข้อมูลแผนก": ตารางกะทัดรัด + แท็บหมวดพร้อมตัวเลข + แบ่งหน้า (รองรับหลายพัน/หลายหมื่นรายการ) =====
+    window._dv = window._dv || { page: 1, pageSize: 25, sort: 'title', dir: 1, open: {} };
+
+    window.toggleDvAddMenu = function(ev) {
+      if (ev) ev.stopPropagation();
+      var m = document.getElementById('dvAddMenu'); if (!m) return;
+      m.classList.toggle('hidden');
+      if (!window._dvMenuBound) {
+        window._dvMenuBound = true;
+        document.addEventListener('click', function() { var mm = document.getElementById('dvAddMenu'); if (mm) mm.classList.add('hidden'); });
+      }
+    };
+
+    window.dvOnFilter = function() { window._dv.page = 1; window._dv.open = {}; window.renderDeptVault(); };
+    window.dvSetCat = function(c) { var el = document.getElementById('dvCategoryFilter'); if (el) el.value = c; window.dvOnFilter(); };
+    window.dvSetSort = function(k) { var d = window._dv; if (d.sort === k) d.dir = -d.dir; else { d.sort = k; d.dir = 1; } d.page = 1; window.renderDeptVault(); };
+    window.dvSetPage = function(n) { window._dv.page = Math.max(1, n); window.renderDeptVault(); var g = document.getElementById('dvCardGrid'); if (g && g.scrollIntoView) g.scrollIntoView({ block: 'nearest' }); };
+    window.dvSetPageSize = function(n) { window._dv.pageSize = parseInt(n, 10) || 25; window._dv.page = 1; window.renderDeptVault(); };
+    window.dvToggleRow = function(id) { var o = window._dv.open; o[id] = !o[id]; window.renderDeptVault(); };
+
+    window._dvFilter = function(ignoreCat) {
       var q = (document.getElementById('dvSearch') && document.getElementById('dvSearch').value || '').trim().toLowerCase();
       var catF = document.getElementById('dvCategoryFilter') ? document.getElementById('dvCategoryFilter').value : 'all';
+      var scopeF = document.getElementById('dvScopeFilter') ? document.getElementById('dvScopeFilter').value : 'all';
       var mainProjF = document.getElementById('dvMainProjectFilter') ? document.getElementById('dvMainProjectFilter').value : 'all';
       var deptF = window.getGlobalDeptFilterValue();
       var mineOnly = document.getElementById('dvMineOnly') && document.getElementById('dvMineOnly').checked;
       var userDepts = window.getUserDeptNames().map(function(d) { return d.toLowerCase(); });
       var isAdmin = window.currentUser && window.normalizeUserRole(window.currentUser.role) === 'admin';
-      var items = (window.deptVaultItems || []).filter(function(it) {
-        if (catF !== 'all' && it.Category !== catF) return false;
-        var itemScope = window.normalizeDeptVaultScope(it.Scope || 'dept');
+      var projById = null;
+      if (mainProjF !== 'all') { projById = {}; (window.getUniqueProjects ? window.getUniqueProjects() : []).forEach(function(x) { projById[String(x.ID)] = x; }); }
+      return (window.deptVaultItems || []).filter(function(it) {
+        if (!ignoreCat && catF !== 'all' && it.Category !== catF) return false;
+        var sc = window.normalizeDeptVaultScope(it.Scope || 'dept');
+        if (scopeF !== 'all' && sc !== scopeF) return false;
         if (mainProjF !== 'all') {
-          if (itemScope === 'mainProject' && String(it.MainProjectName || '') !== mainProjF) return false;
-          if (itemScope === 'project') {
-            var pp = (window.getUniqueProjects ? window.getUniqueProjects() : []).find(function(x) { return String(x.ID) === String(it.ProjectID); });
-            if (!pp || window.getMainProjectName(pp) !== mainProjF) return false;
-          }
-          if (itemScope === 'dept') return false;
+          if (sc === 'dept') return false;
+          if (sc === 'mainProject' && String(it.MainProjectName || '') !== mainProjF) return false;
+          if (sc === 'project') { var pp = projById[String(it.ProjectID)]; if (!pp || window.getMainProjectName(pp) !== mainProjF) return false; }
         }
         var deptName = String(it.Department || '').trim();
-        var deptLower = deptName.toLowerCase();
-        var isMine = isAdmin || userDepts.indexOf(deptLower) >= 0 || window.checkAccess(deptName);
+        var isMine = isAdmin || userDepts.indexOf(deptName.toLowerCase()) >= 0 || window.checkAccess(deptName);
         if (!isAdmin && deptF !== 'all' && !window.deptMatches(deptName, deptF)) return false;
         if (!isAdmin && mineOnly && !isMine) return false;
         if (q) {
-          var hay = [it.Title, it.Content, it.URL, it.Username, it.Tags, it.Department, it.ContactName, it.ContactLine, it.MainProjectName, it.ProjectID].join(' ').toLowerCase();
+          var hay = [it.Title, it.Content, it.URL, it.Username, it.Tags, it.Department, it.ContactName, it.ContactPhone, it.ContactLine, it.ContactEmail, it.MainProjectName, it.ProjectID].join(' ').toLowerCase();
           if (hay.indexOf(q) < 0) return false;
         }
         return true;
       });
-      var totalItems = (window.deptVaultItems || []).length;
-      if (banner) {
-        var bannerMsg = 'แสดง ' + items.length + ' รายการ จากทั้งหมด ' + totalItems + ' รายการ';
-        if (isAdmin && deptF !== 'all') bannerMsg += ' · แอดมินเห็นทุกแผนก';
-        banner.textContent = bannerMsg;
+    };
+
+    window._dvScopeInfo = function(it, projById) {
+      var sc = window.normalizeDeptVaultScope(it.Scope || 'dept');
+      if (sc === 'mainProject') return { sc: sc, label: 'โครงการหลัก', sub: String(it.MainProjectName || ''), cls: 'bg-indigo-50 text-indigo-700 dark:bg-indigo-900/30 dark:text-indigo-300' };
+      if (sc === 'project') {
+        var p = projById[String(it.ProjectID)];
+        var nm = p ? String(p.ProjectName || p.projectName || p.Company || '').trim() : String(it.ProjectID || '');
+        return { sc: sc, label: 'สาขา', sub: nm, cls: 'bg-sky-50 text-sky-700 dark:bg-sky-900/30 dark:text-sky-300' };
       }
+      return { sc: sc, label: 'แผนก', sub: '', cls: 'bg-slate-100 text-slate-600 dark:bg-slate-700 dark:text-slate-300' };
+    };
+
+    window._dvSummaryHtml = function(it) {
+      var e = window.esc, mono = 'font-mono';
+      if (it.Category === 'credential') {
+        var h = '';
+        if (it.Username) h += '<span class="' + mono + ' text-slate-700 dark:text-slate-200"><i class="fa-solid fa-user text-slate-400 mr-1"></i>' + e(it.Username) + '</span>';
+        if (it.URL) h += '<span class="block truncate ' + mono + ' text-[11px] text-teal-600 dark:text-teal-400">' + e(String(it.URL).replace(/^https?:\/\//i, '')) + '</span>';
+        return h || '<span class="text-slate-300">—</span>';
+      }
+      if (it.Category === 'contact') {
+        var bits = [];
+        if (it.ContactName) bits.push('<b>' + e(it.ContactName) + '</b>');
+        if (it.ContactPhone) bits.push('<i class="fa-solid fa-phone text-slate-400 mr-0.5"></i>' + e(it.ContactPhone));
+        if (it.ContactLine) bits.push('<i class="fa-brands fa-line text-slate-400 mr-0.5"></i>' + e(it.ContactLine));
+        if (it.ContactEmail) bits.push('<i class="fa-solid fa-envelope text-slate-400 mr-0.5"></i>' + e(it.ContactEmail));
+        return bits.length ? bits.join('<span class="mx-1.5 text-slate-300">·</span>') : '<span class="text-slate-300">—</span>';
+      }
+      if (it.Category === 'link') return it.URL ? '<span class="block truncate ' + mono + ' text-[11px] text-teal-600 dark:text-teal-400">' + e(String(it.URL).replace(/^https?:\/\//i, '')) + '</span>' : '<span class="text-slate-300">—</span>';
+      var c = String(it.Content || '').replace(/\s+/g, ' ').trim();
+      return c ? '<span class="text-slate-600 dark:text-slate-300">' + e(c.length > 90 ? c.slice(0, 90) + '…' : c) + '</span>' : '<span class="text-slate-300">—</span>';
+    };
+
+    window._dvDetailHtml = function(it, sci) {
+      var e = window.esc, rows = [];
+      var add = function(label, val) { if (val) rows.push('<div><p class="text-[10px] font-bold text-slate-400 uppercase mb-0.5">' + label + '</p><div class="text-sm text-slate-700 dark:text-slate-200 break-words">' + val + '</div></div>'); };
+      if (sci.sub) add('ขอบเขต', e(sci.label) + ': ' + e(sci.sub));
+      if (it.Category === 'credential' || it.Category === 'link') add('URL', it.URL ? window.renderDeptVaultLinkBlock(it.URL) : '');
+      if (it.Category === 'credential') add('ชื่อผู้ใช้', it.Username ? '<span class="font-mono">' + e(it.Username) + '</span>' : '');
+      if (it.Category === 'contact') {
+        add('ผู้ติดต่อ', e(it.ContactName)); add('โทรศัพท์', e(it.ContactPhone)); add('LINE', e(it.ContactLine)); add('อีเมล', e(it.ContactEmail));
+      }
+      if (it.Content) add('รายละเอียด', '<span class="whitespace-pre-wrap">' + e(it.Content) + '</span>');
+      if (it.Tags) add('แท็ก', String(it.Tags).split(',').map(function(t) { return '<span class="inline-block text-[11px] bg-slate-100 dark:bg-slate-700 text-slate-500 px-2 py-0.5 rounded-full mr-1 mb-1">' + e(t.trim()) + '</span>'; }).join(''));
+      if (it.IsPublic) add('การเข้าถึง', '<span class="text-emerald-600 font-bold">แชร์ให้ทุกแผนกเห็น</span>');
+      return '<div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">' + (rows.join('') || '<p class="text-sm text-slate-400">ไม่มีรายละเอียดเพิ่มเติม</p>') + '</div>';
+    };
+
+    window.renderDeptVault = function() {
+      if (window.deptVaultLoading) return;
+      var grid = document.getElementById('dvCardGrid');
+      var banner = document.getElementById('dvStatusBanner');
+      var pager = document.getElementById('dvPager');
+      var chips = document.getElementById('dvCatChips');
+      if (!grid) return;
+      var st = window._dv, e = window.esc;
+      var isAdmin = window.currentUser && window.normalizeUserRole(window.currentUser.role) === 'admin';
+      var catF = document.getElementById('dvCategoryFilter') ? document.getElementById('dvCategoryFilter').value : 'all';
+      var base = window._dvFilter(true);
+      var cnt = { all: base.length, credential: 0, contact: 0, link: 0, note: 0 };
+      base.forEach(function(it) { if (cnt[it.Category] != null) cnt[it.Category]++; else cnt.note++; });
+      if (chips) {
+        var defs = [['all', 'ทั้งหมด', 'fa-layer-group'], ['credential', 'รหัส Monitoring', 'fa-key'], ['contact', 'ติดต่อ', 'fa-address-card'], ['link', 'ลิงก์', 'fa-link'], ['note', 'Note', 'fa-note-sticky']];
+        chips.innerHTML = defs.map(function(d) {
+          var on = catF === d[0];
+          return '<button type="button" onclick="window.dvSetCat(\'' + d[0] + '\')" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold border transition ' + (on ? 'bg-teal-600 text-white border-teal-600 shadow' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700') + '"><i class="fa-solid ' + d[2] + '"></i>' + d[1] + '<span class="text-[11px] px-1.5 py-0.5 rounded-md ' + (on ? 'bg-white/25' : 'bg-slate-100 dark:bg-slate-700 text-slate-500') + '">' + cnt[d[0]] + '</span></button>';
+        }).join('');
+      }
+      var items = catF === 'all' ? base : base.filter(function(it) { return catF === 'note' ? (it.Category !== 'credential' && it.Category !== 'contact' && it.Category !== 'link') : it.Category === catF; });
+      var totalItems = (window.deptVaultItems || []).length;
+      if (banner) banner.textContent = 'แสดง ' + items.length.toLocaleString() + ' รายการ จากทั้งหมด ' + totalItems.toLocaleString() + ' รายการ' + (isAdmin ? ' · แอดมินเห็นทุกแผนก' : '');
       if (!items.length) {
+        if (pager) pager.classList.add('hidden');
         if (totalItems > 0) {
-          grid.innerHTML = '<div class="col-span-full text-center py-16 text-slate-400"><i class="fa-solid fa-filter-circle-xmark text-4xl mb-3 opacity-40"></i><p class="font-bold">ไม่มีรายการตรงกับตัวกรอง</p><p class="text-sm mt-1">มี ' + totalItems + ' รายการในระบบ — ลองยกเลิก <b>เฉพาะแผนกฉัน</b> เปลี่ยนแผนกด้านบน หรือเลือก <b>แสดงทุกแผนก</b></p></div>';
+          grid.innerHTML = '<div class="text-center py-16 text-slate-400"><i class="fa-solid fa-filter-circle-xmark text-4xl mb-3 opacity-40"></i><p class="font-bold">ไม่มีรายการตรงกับตัวกรอง</p><p class="text-sm mt-1">ลองล้างคำค้นหา เปลี่ยนหมวด หรือยกเลิก <b>เฉพาะแผนกฉัน</b></p></div>';
         } else {
           var canAdd = window.currentUser && window.currentUser.role !== 'guest' && window.normalizeUserRole(window.currentUser.role) !== 'viewer';
-          var addBtn = canAdd ? '<button type="button" onclick="window.openDeptVaultModal()" class="mt-4 inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg transition"><i class="fa-solid fa-plus"></i> เพิ่มรายการ</button>' : '';
-          grid.innerHTML = '<div class="col-span-full text-center py-16 text-slate-400"><i class="fa-solid fa-folder-open text-4xl mb-3 opacity-40"></i><p class="font-bold">ยังไม่มีข้อมูล</p><p class="text-sm mt-1">กด "เพิ่มรายการ" เพื่อเริ่มเก็บ note หรือรหัสเข้าเว็บ</p>' + addBtn + '</div>';
+          grid.innerHTML = '<div class="text-center py-16 text-slate-400"><i class="fa-solid fa-folder-open text-4xl mb-3 opacity-40"></i><p class="font-bold">ยังไม่มีข้อมูล</p><p class="text-sm mt-1">กด "เพิ่มรายการ" เพื่อเริ่มเก็บรหัส ผู้ติดต่อ ลิงก์ หรือ note</p>' + (canAdd ? '<button type="button" onclick="window.toggleDvAddMenu(event)" class="mt-4 inline-flex items-center gap-2 bg-teal-600 hover:bg-teal-700 text-white px-5 py-2.5 rounded-xl text-sm font-bold shadow-lg"><i class="fa-solid fa-plus"></i> เพิ่มรายการ</button>' : '') + '</div>';
         }
         return;
       }
-      var html = '';
-      items.forEach(function(it) {
+      var projById = {};
+      (window.getUniqueProjects ? window.getUniqueProjects() : []).forEach(function(x) { projById[String(x.ID)] = x; });
+      var cmp = {
+        title: function(a, b) { return String(a.Title || '').localeCompare(String(b.Title || ''), 'th'); },
+        dept: function(a, b) { return String(a.Department || '').localeCompare(String(b.Department || ''), 'th') || String(a.Title || '').localeCompare(String(b.Title || ''), 'th'); },
+        cat: function(a, b) { return String(a.Category || '').localeCompare(String(b.Category || '')) || String(a.Title || '').localeCompare(String(b.Title || ''), 'th'); },
+        scope: function(a, b) { return String(window.normalizeDeptVaultScope(a.Scope)).localeCompare(String(window.normalizeDeptVaultScope(b.Scope))) || String(a.Title || '').localeCompare(String(b.Title || ''), 'th'); }
+      }[st.sort] || function() { return 0; };
+      items = items.slice().sort(function(a, b) { return cmp(a, b) * st.dir; });
+      var pages = Math.max(1, Math.ceil(items.length / st.pageSize));
+      if (st.page > pages) st.page = pages;
+      var from = (st.page - 1) * st.pageSize;
+      var pageItems = items.slice(from, from + st.pageSize);
+      var th = function(k, label, cls) {
+        var on = st.sort === k;
+        return '<th class="px-3 py-2.5 text-left ' + (cls || '') + '"><button type="button" onclick="window.dvSetSort(\'' + k + '\')" class="font-bold uppercase text-[11px] tracking-wide inline-flex items-center gap-1 ' + (on ? 'text-teal-600 dark:text-teal-400' : 'text-slate-500 dark:text-slate-400') + '">' + label + (on ? '<i class="fa-solid fa-arrow-' + (st.dir > 0 ? 'up' : 'down') + '-long text-[9px]"></i>' : '') + '</button></th>';
+      };
+      var body = '';
+      pageItems.forEach(function(it) {
         var meta = window.deptVaultCategoryMeta[it.Category] || window.deptVaultCategoryMeta.note;
         var canEdit = window.checkAccess(it.Department);
-        var safeId = window.esc(it.ID).replace(/'/g, "\\'");
-        html += '<div class="bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl p-2.5 shadow-sm hover:shadow transition flex flex-col gap-1.5">';
-        html += '<div class="flex items-start justify-between gap-1">';
-        html += '<div class="flex items-center gap-1.5 min-w-0">';
-        html += '<span class="w-6 h-6 rounded-md text-[10px] ' + meta.iconClass + ' flex items-center justify-center flex-shrink-0"><i class="fa-solid ' + meta.icon + '"></i></span>';
-        html += '<div class="min-w-0">';
-        if (it.Category === 'link' && it.URL) {
-          var linkHref = window.normalizeDeptVaultUrl(it.URL);
-          html += '<h3 class="text-xs font-bold truncate leading-tight"><a href="' + window.esc(linkHref) + '" target="_blank" rel="noopener noreferrer" class="text-slate-800 dark:text-white hover:text-teal-600 dark:hover:text-teal-400">' + window.esc(it.Title) + '</a></h3>';
-        } else {
-          html += '<h3 class="text-xs font-bold text-slate-800 dark:text-white truncate leading-tight">' + window.esc(it.Title) + '</h3>';
-        }
-        html += '<p class="text-[9px] text-slate-400 font-bold uppercase leading-none">' + meta.label + '</p></div></div>';
-        html += '<div class="flex flex-wrap gap-0.5 justify-end flex-shrink-0">';
-        html += '<span class="text-[9px] font-bold bg-royal-100 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 px-1.5 py-0.5 rounded-full max-w-[5rem] truncate" title="' + window.esc(it.Department) + '">' + window.esc(it.Department) + '</span>';
-        html += '</div></div>';
-        if (it.Category === 'note' && it.Content) html += '<p class="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2 whitespace-pre-wrap leading-snug">' + window.esc(it.Content) + '</p>';
-        if (it.Category === 'link' && it.URL) html += window.renderDeptVaultLinkBlock(it.URL, true);
-        if (it.Category === 'credential') {
-          if (it.URL) html += window.renderDeptVaultLinkBlock(it.URL, true);
-          if (it.Username) html += '<p class="text-[10px] font-mono text-slate-600 dark:text-slate-300 truncate"><i class="fa-solid fa-user mr-0.5"></i>' + window.esc(it.Username) + '</p>';
-          if (window.canRevealDeptVaultPassword(it)) html += '<div class="flex gap-1"><button type="button" onclick="window.revealDeptVaultPassword(\'' + safeId + '\')" class="text-[10px] bg-purple-50 dark:bg-purple-900/20 text-purple-600 px-2 py-0.5 rounded font-bold hover:bg-purple-100"><i class="fa-solid fa-eye mr-0.5"></i>รหัส</button></div>';
-        }
-        if (it.Category === 'contact') {
-          if (it.ContactName) html += '<p class="text-[11px] font-bold text-slate-700 dark:text-slate-200 truncate">' + window.esc(it.ContactName) + '</p>';
-          if (it.ContactPhone) html += '<p class="text-[10px] text-slate-500 truncate"><i class="fa-solid fa-phone mr-0.5"></i>' + window.esc(it.ContactPhone) + '</p>';
-          if (it.ContactLine) html += '<p class="text-[10px] text-slate-500 truncate"><i class="fa-brands fa-line mr-0.5"></i>' + window.esc(it.ContactLine) + '</p>';
-          if (it.ContactEmail) html += '<p class="text-[10px] text-slate-500 truncate"><i class="fa-solid fa-envelope mr-0.5"></i>' + window.esc(it.ContactEmail) + '</p>';
-        }
-        if (it.Tags) html += '<div class="flex flex-wrap gap-0.5">' + String(it.Tags).split(',').map(function(t) { return '<span class="text-[9px] bg-slate-100 dark:bg-slate-700 text-slate-500 px-1.5 py-0.5 rounded-full">' + window.esc(t.trim()) + '</span>'; }).join('') + '</div>';
-        html += '<div class="flex flex-wrap gap-1 mt-auto pt-1 border-t border-slate-100 dark:border-slate-700 items-center">';
+        var safeId = e(it.ID).replace(/'/g, "\\'");
+        var sci = window._dvScopeInfo(it, projById);
+        var open = !!st.open[it.ID];
+        var titleHtml = (it.Category === 'link' && it.URL)
+          ? '<a href="' + e(window.normalizeDeptVaultUrl(it.URL)) + '" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" class="hover:text-teal-600 dark:hover:text-teal-400">' + e(it.Title) + '</a>'
+          : e(it.Title);
+        var tags = it.Tags ? String(it.Tags).split(',').slice(0, 3).map(function(t) { return '<span class="text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-500 px-1.5 py-0.5 rounded-full">' + e(t.trim()) + '</span>'; }).join(' ') : '';
+        var acts = '';
+        if (it.Category === 'credential' && window.canRevealDeptVaultPassword(it)) acts += '<button type="button" title="แสดงรหัสผ่าน" onclick="event.stopPropagation(); window.revealDeptVaultPassword(\'' + safeId + '\')" class="w-8 h-8 rounded-lg text-purple-600 hover:bg-purple-50 dark:hover:bg-slate-700"><i class="fa-solid fa-eye"></i></button>';
+        if (it.Username) acts += '<button type="button" title="คัดลอกชื่อผู้ใช้" onclick="event.stopPropagation(); window.copyDeptVaultText(\'' + e(it.Username).replace(/'/g, "\\'") + '\')" class="w-8 h-8 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-700"><i class="fa-solid fa-copy"></i></button>';
         if (canEdit) {
-          html += '<button type="button" onclick="window.openDeptVaultModal(\'' + safeId + '\')" class="inline-flex items-center justify-center gap-0.5 text-[10px] bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300 px-2 py-1 rounded font-bold hover:bg-slate-200"><i class="fa-solid fa-pen"></i>แก้ไข</button>';
-          html += '<button type="button" onclick="window.deleteDeptVaultItem(\'' + safeId + '\')" class="inline-flex items-center justify-center gap-0.5 text-[10px] bg-rose-50 dark:bg-rose-900/20 text-rose-600 px-2 py-1 rounded font-bold hover:bg-rose-100"><i class="fa-solid fa-trash"></i>ลบ</button>';
+          acts += '<button type="button" title="แก้ไข" onclick="event.stopPropagation(); window.openDeptVaultModal(\'' + safeId + '\')" class="w-8 h-8 rounded-lg text-royal-600 hover:bg-royal-50 dark:hover:bg-slate-700"><i class="fa-solid fa-pen"></i></button>';
+          acts += '<button type="button" title="ลบ" onclick="event.stopPropagation(); window.deleteDeptVaultItem(\'' + safeId + '\')" class="w-8 h-8 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-trash"></i></button>';
         }
-        if (it.Username) html += '<button type="button" onclick="window.copyDeptVaultText(\'' + window.esc(it.Username).replace(/'/g, "\\'") + '\')" class="inline-flex items-center justify-center gap-0.5 text-[10px] bg-slate-50 dark:bg-slate-800 text-slate-500 px-2 py-1 rounded font-bold ml-auto"><i class="fa-solid fa-copy"></i>user</button>';
-        html += '</div></div>';
+        body += '<tr class="border-t border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer" onclick="window.dvToggleRow(\'' + safeId + '\')">' +
+          '<td class="px-3 py-2.5 w-10"><span class="w-8 h-8 rounded-lg ' + meta.iconClass + ' flex items-center justify-center" title="' + e(meta.label) + '"><i class="fa-solid ' + meta.icon + '"></i></span></td>' +
+          '<td class="px-3 py-2.5 min-w-[12rem]"><div class="text-sm font-bold text-slate-800 dark:text-white leading-snug">' + titleHtml + '</div>' + (tags ? '<div class="mt-1 flex flex-wrap gap-1">' + tags + '</div>' : '') + '</td>' +
+          '<td class="px-3 py-2.5 text-xs max-w-[22rem]">' + window._dvSummaryHtml(it) + '</td>' +
+          '<td class="px-3 py-2.5 whitespace-nowrap"><span class="text-[11px] font-bold px-2 py-0.5 rounded-lg ' + sci.cls + '">' + sci.label + '</span>' + (sci.sub ? '<div class="text-[11px] text-slate-500 mt-0.5 max-w-[10rem] truncate" title="' + e(sci.sub) + '">' + e(sci.sub) + '</div>' : '') + '</td>' +
+          '<td class="px-3 py-2.5 text-xs font-bold text-royal-700 dark:text-royal-300 whitespace-nowrap">' + e(it.Department) + '</td>' +
+          '<td class="px-2 py-2.5 whitespace-nowrap text-right"><span class="inline-flex items-center">' + acts + '<span class="w-6 text-slate-300 text-center"><i class="fa-solid fa-chevron-' + (open ? 'up' : 'down') + ' text-xs"></i></span></span></td></tr>';
+        if (open) body += '<tr class="bg-slate-50/80 dark:bg-slate-900/30"><td></td><td colspan="5" class="px-3 py-4">' + window._dvDetailHtml(it, sci) + '</td></tr>';
       });
-      grid.innerHTML = html;
+      grid.innerHTML = '<div class="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-700"><table class="w-full text-left bg-white dark:bg-slate-800"><thead class="bg-slate-50 dark:bg-slate-900/50"><tr>' +
+        th('cat', 'หมวด', 'w-10') + th('title', 'หัวข้อ') + '<th class="px-3 py-2.5 text-left text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">รายละเอียด</th>' + th('scope', 'ระดับ') + th('dept', 'แผนก') + '<th class="px-2 py-2.5"></th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      if (pager) {
+        var s = Math.max(1, st.page - 2), en = Math.min(pages, s + 4); s = Math.max(1, en - 4);
+        var nums = '';
+        for (var i = s; i <= en; i++) nums += '<button type="button" onclick="window.dvSetPage(' + i + ')" class="min-w-[2rem] px-2 py-1.5 rounded-lg ' + (i === st.page ? 'bg-teal-600 text-white' : 'bg-slate-100 dark:bg-slate-700 hover:bg-slate-200') + '">' + i + '</button> ';
+        pager.classList.remove('hidden');
+        pager.innerHTML = '<span>' + (from + 1).toLocaleString() + '–' + Math.min(items.length, from + st.pageSize).toLocaleString() + ' จาก ' + items.length.toLocaleString() + '</span><span class="flex items-center gap-1">' +
+          '<button type="button" onclick="window.dvSetPage(' + (st.page - 1) + ')"' + (st.page <= 1 ? ' disabled' : '') + ' class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 disabled:opacity-40">‹</button> ' + nums +
+          '<button type="button" onclick="window.dvSetPage(' + (st.page + 1) + ')"' + (st.page >= pages ? ' disabled' : '') + ' class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 disabled:opacity-40">›</button> ' +
+          '<select onchange="window.dvSetPageSize(this.value)" class="ml-2 px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-xs">' + [25, 50, 100, 200].map(function(n) { return '<option value="' + n + '"' + (n === st.pageSize ? ' selected' : '') + '>' + n + ' / หน้า</option>'; }).join('') + '</select></span>';
+      }
     };
 
     window.copyDeptVaultText = function(text) {
@@ -8096,7 +8192,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
             delBtn = `<button type="button" onclick="event.stopPropagation(); window.deleteProj('${safePid}')" class="text-rose-500 bg-rose-50 hover:bg-rose-100 p-2 rounded-lg" title="ลบ"><i class="fa-solid fa-trash"></i></button>`;
           }
         }
-        let actionBtns = viewBtn + editBtn + delBtn;
+        // เมนูจัดการในตาราง: เหลือเฉพาะแว่นขยาย — แก้ไข/ลบ/เหตุการณ์ย้ายไปอยู่ในหน้ารายละเอียด
+        let actionBtns = viewBtn;
 
         let remarksRaw = String(p.Remarks || p.remarks || '').trim();
         let remarksDisplay = remarksRaw ? window.esc(remarksRaw.length > 60 ? remarksRaw.substring(0, 60) + '…' : remarksRaw) : '<span class="text-slate-300">-</span>';

@@ -500,9 +500,10 @@ fn project_folder_label(conn: &Connection, project_id: &str) -> R<String> {
 
 fn incident_context_base(context_id: &str) -> (String, String) {
     let c = context_id.trim();
-    for suffix in [":vendor", ":pea", ":customer"] {
-        if let Some(b) = c.strip_suffix(suffix) {
-            return (b.to_string(), suffix[1..].to_string());
+    // รูปแบบ <rowId>:<ตัวระบุหนังสือ> (หนังสือรุ่นเดิม: vendor/pea/customer, รุ่นใหม่: L...)
+    if let Some((b, suffix)) = c.rsplit_once(':') {
+        if !b.is_empty() && !suffix.is_empty() {
+            return (b.to_string(), suffix.to_string());
         }
     }
     (c.to_string(), String::new())
@@ -532,7 +533,8 @@ fn resolve_incident_folder_parts(conn: &Connection, context_id: &str) -> (String
         "vendor" => content.push_str("_บริษัท"),
         "pea" => content.push_str("_กฟภ"),
         "customer" => content.push_str("_ลูกค้า"),
-        _ => {}
+        "" => {}
+        other => content.push_str(&format!("_หนังสือ{}", other)),
     }
     (format_date_folder_label(&event_date), sanitize_folder_label(&content))
 }

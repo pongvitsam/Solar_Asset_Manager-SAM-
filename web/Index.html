@@ -464,53 +464,44 @@
       </div>
 
       <div id="viewDeptVault" class="hidden w-full max-w-none pb-4">
-        <div class="glass-panel p-6 md:p-8 rounded-3xl shadow-xl flex flex-col gap-5">
-          <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-700 pb-5">
+        <div class="glass-panel p-5 md:p-7 rounded-3xl shadow-xl flex flex-col gap-4">
+          <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
             <div>
               <h2 class="text-2xl font-bold text-royal-900 dark:text-royal-400 flex items-center gap-3"><i class="fa-solid fa-folder-open text-teal-500"></i> ข้อมูลแผนก</h2>
-              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">เก็บรหัส Monitoring, ผู้ประสานงาน, note — ระดับแผนก / โครงการหลัก Nationwide / สาขา</p>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">รหัส Monitoring · ผู้ติดต่อ · ลิงก์ · Note — ระดับแผนก / โครงการหลัก / สาขา</p>
             </div>
-            <div class="flex flex-wrap gap-2">
-              <button type="button" onclick="window.openDeptVaultModal(null,'credential')" class="auth-required auth-disablable hidden text-xs bg-purple-50 dark:bg-purple-900/20 text-purple-700 dark:text-purple-300 border border-purple-200 dark:border-purple-800 px-3 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-solar-panel mr-1"></i> Monitoring</button>
-              <button type="button" onclick="window.openDeptVaultModal(null,'contact')" class="auth-required auth-disablable hidden text-xs bg-amber-50 dark:bg-amber-900/20 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 px-3 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-address-card mr-1"></i> ติดต่อ</button>
-              <button type="button" onclick="window.openDeptVaultModal(null,'note')" class="auth-required auth-disablable hidden text-xs bg-blue-50 dark:bg-blue-900/20 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 px-3 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-note-sticky mr-1"></i> Note</button>
-              <button type="button" onclick="window.openDeptVaultModal(null,'link')" class="auth-required auth-disablable hidden text-xs bg-teal-50 dark:bg-teal-900/20 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800 px-3 py-2.5 rounded-xl font-bold"><i class="fa-solid fa-link mr-1"></i> ลิงก์</button>
-              <button type="button" id="btnDvAddItem" onclick="window.openDeptVaultModal()" class="auth-required auth-disablable hidden bg-teal-600 hover:bg-teal-700 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-lg transition flex items-center gap-2"><i class="fa-solid fa-plus"></i> เพิ่มรายการ</button>
-            </div>
-          </div>
-          <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div class="md:col-span-5">
-              <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ค้นหา</label>
-              <div class="relative">
-                <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
-                <input type="text" id="dvSearch" oninput="window.renderDeptVault()" placeholder="หัวข้อ, แท็ก, URL..." class="w-full pl-9 pr-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+            <div class="relative">
+              <button type="button" id="btnDvAddItem" onclick="window.toggleDvAddMenu(event)" class="whitespace-nowrap auth-required auth-disablable hidden bg-teal-600 hover:bg-teal-700 text-white px-5 py-3 rounded-2xl text-sm font-bold shadow-lg transition flex items-center gap-2"><i class="fa-solid fa-plus"></i> เพิ่มรายการ <i class="fa-solid fa-chevron-down text-[10px]"></i></button>
+              <div id="dvAddMenu" class="hidden absolute right-0 mt-2 w-56 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl z-30 overflow-hidden text-sm font-bold">
+                <button type="button" onclick="window.openDeptVaultModal(null,'credential')" class="w-full text-left px-4 py-3 hover:bg-purple-50 dark:hover:bg-slate-700 text-purple-700 dark:text-purple-300 flex items-center gap-3"><i class="fa-solid fa-key w-4"></i> รหัส Monitoring / Portal</button>
+                <button type="button" onclick="window.openDeptVaultModal(null,'contact')" class="w-full text-left px-4 py-3 hover:bg-amber-50 dark:hover:bg-slate-700 text-amber-700 dark:text-amber-300 flex items-center gap-3"><i class="fa-solid fa-address-card w-4"></i> ข้อมูลติดต่อ</button>
+                <button type="button" onclick="window.openDeptVaultModal(null,'link')" class="w-full text-left px-4 py-3 hover:bg-teal-50 dark:hover:bg-slate-700 text-teal-700 dark:text-teal-300 flex items-center gap-3"><i class="fa-solid fa-link w-4"></i> ลิงก์</button>
+                <button type="button" onclick="window.openDeptVaultModal(null,'note')" class="w-full text-left px-4 py-3 hover:bg-blue-50 dark:hover:bg-slate-700 text-blue-700 dark:text-blue-300 flex items-center gap-3"><i class="fa-solid fa-note-sticky w-4"></i> Note งาน</button>
               </div>
             </div>
-            <div class="md:col-span-4">
-              <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">หมวดหมู่</label>
-              <select id="dvCategoryFilter" onchange="window.renderDeptVault()" class="w-full px-4 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
-                <option value="all">ทุกหมวดหมู่</option>
-                <option value="note">Note งาน</option>
-                <option value="credential">รหัส Monitoring / Portal</option>
-                <option value="link">ลิงก์</option>
-                <option value="contact">ข้อมูลติดต่อ</option>
-              </select>
-            </div>
-            <div class="md:col-span-3">
-              <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">โครงการหลัก</label>
-              <select id="dvMainProjectFilter" onchange="window.renderDeptVault()" class="w-full px-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
-                <option value="all">ทุกโครงการหลัก</option>
-              </select>
-            </div>
-            <div class="md:col-span-12 flex flex-wrap items-center gap-4 min-h-[36px] px-1">
-              <label class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap">
-                <input type="checkbox" id="dvMineOnly" onchange="window.renderDeptVault()" class="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500">
-                เฉพาะแผนกฉัน
-              </label>
-            </div>
           </div>
-          <div id="dvStatusBanner" class="bg-teal-50 dark:bg-teal-900/20 border border-teal-100 dark:border-teal-800 rounded-2xl px-4 py-3 text-sm font-bold text-teal-800 dark:text-teal-300 min-h-[44px] flex items-center">เปิดแท็บนี้เพื่อโหลดข้อมูลแผนก</div>
-          <div id="dvCardGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-2 min-h-[120px] content-start"></div>
+
+          <input type="hidden" id="dvCategoryFilter" value="all">
+          <div id="dvCatChips" class="flex flex-wrap gap-2"></div>
+
+          <div class="flex flex-wrap items-center gap-2">
+            <div class="relative flex-1 min-w-[220px]">
+              <i class="fa-solid fa-search absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+              <input type="text" id="dvSearch" oninput="window.dvOnFilter()" placeholder="ค้นหา หัวข้อ, ผู้ใช้, URL, ผู้ติดต่อ, แท็ก..." class="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-teal-500 dark:text-white">
+            </div>
+            <select id="dvScopeFilter" onchange="window.dvOnFilter()" class="px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+              <option value="all">ทุกระดับ</option><option value="dept">ระดับแผนก</option><option value="mainProject">ระดับโครงการหลัก</option><option value="project">ระดับสาขา</option>
+            </select>
+            <select id="dvMainProjectFilter" onchange="window.dvOnFilter()" class="max-w-[16rem] px-3 py-2.5 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm font-bold text-slate-700 dark:text-slate-200 outline-none cursor-pointer">
+              <option value="all">ทุกโครงการหลัก</option>
+            </select>
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer select-none whitespace-nowrap px-1">
+              <input type="checkbox" id="dvMineOnly" onchange="window.dvOnFilter()" class="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"> เฉพาะแผนกฉัน
+            </label>
+          </div>
+          <div id="dvStatusBanner" class="text-xs font-bold text-slate-500 dark:text-slate-400 px-1">เปิดแท็บนี้เพื่อโหลดข้อมูลแผนก</div>
+          <div id="dvCardGrid" class="min-h-[120px]"></div>
+          <div id="dvPager" class="hidden flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-slate-500 dark:text-slate-400"></div>
         </div>
       </div>
 
@@ -653,8 +644,8 @@
           <div id="incAuthContent" class="flex flex-col gap-5">
           <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-700 pb-5">
             <div>
-              <h2 class="text-2xl font-bold text-royal-900 dark:text-royal-400 flex items-center gap-3"><i class="fa-solid fa-file-circle-exclamation text-violet-500"></i> เหตุการณ์และหนังสือโครงการ</h2>
-              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">ดูชื่อเรื่องที่มีปัญหา แล้วกดเข้าไปดูหนังสือว่าจากใครไปถึงใคร</p>
+              <h2 class="text-2xl font-bold text-royal-900 dark:text-royal-400 flex items-center gap-3"><i class="fa-solid fa-file-circle-exclamation text-violet-500"></i> ข้อมูลเหตุการณ์ตลอดอายุสัญญา</h2>
+              <p class="text-sm text-slate-500 dark:text-slate-400 mt-1">รวมปัญหา การเปลี่ยนผู้ถือสัญญา ประกันภัย และการแก้ไขสัญญา — กดเข้าไปดูรอบของเหตุการณ์และหนังสือรับ/ส่งว่าจากใครถึงใคร</p>
             </div>
             <div class="flex flex-wrap items-center gap-2">
               <button type="button" onclick="window.exportIncidentLogExcel()" class="auth-required hidden text-sm bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 px-4 py-2.5 rounded-xl font-bold transition flex items-center gap-2"><i class="fa-solid fa-file-excel"></i> ส่งออก</button>
@@ -674,14 +665,13 @@
               <select id="incDeptFilter" onchange="window.incResetPageAndRender()" class="w-full px-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold outline-none cursor-pointer dark:text-white"><option value="all">ทุกแผนก</option></select>
             </div>
             <div class="md:col-span-2">
-              <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ประเภท</label>
+              <label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ประเภทเหตุการณ์</label>
               <select id="incTypeFilter" onchange="window.incResetPageAndRender()" class="w-full px-3 py-3 bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-2xl text-sm font-bold outline-none cursor-pointer dark:text-white">
                 <option value="all">ทั้งหมด</option>
-                <option value="vendor_report">Vendor → กฟภ.</option>
-                <option value="pea_to_customer">กฟภ. → ลูกค้า</option>
-                <option value="customer_to_pea">ลูกค้า → กฟภ.</option>
-                <option value="pea_internal">ภายใน กฟภ.</option>
-                <option value="site_bundle">หนังสือครบ 3 ทาง</option>
+                <option value="problem">ปัญหา / ข้อร้องเรียน</option>
+                <option value="holder_change">เปลี่ยนผู้ถือสัญญา</option>
+                <option value="insurance">ประกันภัย</option>
+                <option value="contract_change">แก้ไข / ต่ออายุสัญญา</option>
                 <option value="other">อื่น ๆ</option>
               </select>
             </div>
@@ -1581,7 +1571,7 @@
   <div id="incidentModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[118] p-4">
     <div class="glass-panel p-8 rounded-3xl w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl">
       <div class="flex justify-between items-center mb-5 border-b border-slate-100 dark:border-slate-700 pb-4">
-        <h2 id="incModalTitle" class="text-xl font-black text-royal-900 dark:text-white"><i class="fa-solid fa-file-circle-exclamation text-violet-500 mr-2"></i>บันทึกเหตุการณ์/หนังสือ</h2>
+        <h2 id="incModalTitle" class="text-xl font-black text-royal-900 dark:text-white"><i class="fa-solid fa-file-circle-exclamation text-violet-500 mr-2"></i>ข้อมูลเหตุการณ์ตลอดอายุสัญญา</h2>
         <button type="button" onclick="window.closeModal('incidentModal')" class="text-slate-400 hover:text-rose-500 text-2xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <form onsubmit="window.handleSaveIncident(event)" class="space-y-4 text-sm">
@@ -1608,25 +1598,31 @@
             <p id="incScopeHint" class="text-[10px] text-slate-400 mt-1"></p>
           </div>
           <div>
-            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelEventDate">3</span>. วันที่เกิดเหตุ <span class="text-rose-500">*</span></label>
+            <label class="font-bold block mb-2 text-xs uppercase"><span id="incLabelCategory">3</span>. ประเภทเหตุการณ์ <span class="text-rose-500">*</span></label>
+            <input type="hidden" id="incCategory" value="problem">
+            <div id="incCategoryChips" class="flex flex-wrap gap-2"></div>
+            <input type="text" id="incCategoryLabel" maxlength="120" placeholder="ระบุประเภทเหตุการณ์ เช่น ย้ายสถานที่ตั้ง, ขอลดกำลังผลิต" class="hidden mt-2 w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold">
+          </div>
+          <div>
+            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelEventDate">4</span>. วันที่เกิดเหตุ <span class="text-rose-500">*</span></label>
             <input type="text" id="incEventDate" required class="date-th w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500">
           </div>
           <div>
-            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelTitle">6</span>. ชื่อเรื่องที่มีปัญหา <span class="text-rose-500">*</span></label>
-            <input type="text" id="incTitle" required maxlength="500" oninput="window.onIncidentFormMetaChange()" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น แผงเสียหายจากพายุ">
-            <input type="hidden" id="incCaseTitle">
+            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelTitle">5</span>. <span id="incTitleLabelText">ชื่อเรื่องที่มีปัญหา</span> <span class="text-rose-500">*</span></label>
+            <input type="text" id="incTitle" list="incTitleHints" required maxlength="500" oninput="window.onIncidentFormMetaChange()" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น แผงเสียหายจากพายุ">
+            <input type="hidden" id="incCaseTitle"><datalist id="incTitleHints"></datalist>
           </div>
           <div>
-            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelStatus">7</span>. สถานะ</label>
+            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelStatus">6</span>. สถานะ</label>
             <select id="incStatus" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold">
               <option value="open">เปิดเรื่อง</option>
               <option value="monitoring">ติดตาม</option>
-              <option value="resolved">แก้ไขแล้ว</option>
+              <option value="resolved">แก้ไขแล้ว / เสร็จสิ้น</option>
               <option value="closed">ปิดเรื่อง</option>
             </select>
           </div>
           <div>
-            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelDesc">8</span>. รายละเอียด</label>
+            <label class="font-bold block mb-1 text-xs uppercase"><span id="incLabelDesc">7</span>. รายละเอียด</label>
             <textarea id="incDescription" rows="3" maxlength="4000" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 resize-none"></textarea>
           </div>
           <div class="">
@@ -1634,32 +1630,14 @@
             <input type="text" id="incRecorder" required maxlength="120" autocomplete="name" placeholder="เช่น สมชาย" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm">
           </div>
           <div class="space-y-3">
-            <p class="text-xs font-black text-royal-800 dark:text-royal-200">หนังสือของไซต์นี้ — เก็บแยก 3 ทาง พร้อมไฟล์</p>
-            <div class="rounded-2xl border border-orange-200 dark:border-orange-800 bg-orange-50/40 dark:bg-orange-950/20 p-4 space-y-3">
-              <h3 class="text-sm font-black text-orange-800 dark:text-orange-200"><i class="fa-solid fa-building mr-1"></i> 1. หนังสือจากบริษัท → กฟภ.</h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">เลขที่หนังสือ</label><input type="text" id="incVendorLetterNo" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none font-mono" placeholder="เลขที่จากบริษัท"></div>
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">วันที่หนังสือ</label><input type="text" id="incVendorLetterDate" class="date-th w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none"></div>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs font-black text-royal-800 dark:text-royal-200"><i class="fa-solid fa-envelopes-bulk mr-1"></i> หนังสือที่เกี่ยวข้อง <span id="incLettersCount" class="ml-1 text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-700 text-slate-500">0 ฉบับ</span></p>
+                <p class="text-[10px] text-slate-400 mt-0.5">เพิ่มได้ไม่จำกัด — ระบุว่าจากใครถึงใคร (ระบบนับรับ/ส่งให้เอง) · ไม่มีหนังสือก็บันทึกได้</p>
               </div>
-              <div><label class="font-bold block mb-1 text-[10px] uppercase">รายละเอียดจากบริษัท</label><textarea id="incVendorDetail" rows="2" maxlength="4000" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none resize-none" placeholder="สรุปเนื้อหาที่บริษัทแจ้ง"></textarea></div>
-              <div id="incVendorFilesMount"></div>
+              <button type="button" onclick="window.addIncidentLetter()" class="auth-disablable inline-flex items-center gap-2 text-xs bg-violet-600 hover:bg-violet-700 text-white px-4 py-2 rounded-xl font-bold shadow"><i class="fa-solid fa-plus"></i> เพิ่มหนังสือ</button>
             </div>
-            <div class="rounded-2xl border border-blue-200 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20 p-4 space-y-3">
-              <h3 class="text-sm font-black text-blue-800 dark:text-blue-200"><i class="fa-solid fa-bolt mr-1"></i> 2. หนังสือจาก กฟภ. ส่งให้ลูกค้า</h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">เลขที่หนังสือ</label><input type="text" id="incPeaLetterNo" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none font-mono" placeholder="เช่น กฟภ. 123/2568"></div>
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">วันที่หนังสือ</label><input type="text" id="incPeaLetterDate" class="date-th w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none"></div>
-              </div>
-              <div id="incPeaFilesMount"></div>
-            </div>
-            <div class="rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/40 dark:bg-teal-950/20 p-4 space-y-3">
-              <h3 class="text-sm font-black text-teal-800 dark:text-teal-200"><i class="fa-solid fa-triangle-exclamation mr-1"></i> 3. หนังสือแจ้งความเสียหายจากลูกค้า</h3>
-              <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">เลขที่หนังสือ</label><input type="text" id="incCustomerLetterNo" class="w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none font-mono" placeholder="เลขที่หนังสือลูกค้า"></div>
-                <div><label class="font-bold block mb-1 text-[10px] uppercase">วันที่หนังสือ</label><input type="text" id="incCustomerLetterDate" class="date-th w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none"></div>
-              </div>
-              <div id="incCustomerFilesMount"></div>
-            </div>
+            <div id="incLettersWrap" class="space-y-3"></div>
           </div>
         </div>
         <div id="incExtraFiles" class="hidden"></div>
@@ -1807,7 +1785,7 @@
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">รูปแบบโครงการ Nationwide</label><input type="text" id="pPhase" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น กปภ. เฟส 1"></div>
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">แผนก</label><select id="department" onchange="window.refreshProjectInspectorDatalist()" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></select></div>
          <div>
-           <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">วันที่เริ่มนับงวด 1</label>
+           <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">วันที่เริ่มนับงวด 1(วันเริ่มให้บริการ)</label>
            <input type="text" id="startDate" required class="date-th w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500">
            <label class="mt-2 flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-600 dark:text-slate-400 select-none">
              <input type="checkbox" id="pTrialPeriod" class="w-4 h-4 rounded border-slate-300 text-royal-600 focus:ring-royal-500">
@@ -1816,9 +1794,9 @@
          </div>
           <div id="singleSiteContainerAdd" class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-5">
             <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-sky-600 dark:text-sky-400">ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ</label><input type="number" step="0.01" id="pkWp" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น 15.5"></div>
-            <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-emerald-600 dark:text-emerald-400">ขนาดติดตั้ง (kWp) ตามติดตั้งจริง</label><input type="number" step="0.01" id="pkWpActual" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ไม่บังคับ"></div>
+            <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-emerald-600 dark:text-emerald-400">ขนาดติดตั้ง (kWp) ตามติดตั้งจริง(as-built)</label><input type="number" step="0.01" id="pkWpActual" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ไม่บังคับ"></div>
             <div class="md:col-span-2">
-              <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">พื้นที่</label>
+              <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เขตพื้นที่ กฟภ.</label>
               <select id="peaRegion" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold">
                 <option value="">-- ระบุ --</option>
                 <option value="กฟน.1">กฟน.1</option><option value="กฟน.2">กฟน.2</option><option value="กฟน.3">กฟน.3</option>
@@ -1880,7 +1858,7 @@
 
         <div id="mainMetersGroupAdd" class="bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl mt-5 border border-slate-200 dark:border-slate-700 shadow-inner">
           <div class="flex justify-between items-center mb-4">
-            <h3 class="font-bold text-base text-royal-800 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-2"></i>หมายเลขมิเตอร์ (วันที่ตัดรอบบิล)</h3>
+            <h3 class="font-bold text-base text-royal-800 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-2"></i>หมายเลขมิเตอร์ (วันที่หน่วยต้องนำส่ง)</h3>
             <button type="button" onclick="window.addMeterRow()" class="text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 px-4 py-2 rounded-xl font-bold shadow-sm transition">+ เพิ่มมิเตอร์</button>
           </div>
           <div id="metersContainer" class="space-y-3"></div>
@@ -1895,6 +1873,9 @@
       <div class="flex justify-between items-center mb-6 border-b border-slate-100 dark:border-slate-700 pb-4">
         <h2 id="detCompany" class="text-2xl font-black text-royal-900 dark:text-white uppercase tracking-wide"></h2>
         <button type="button" onclick="window.closeModal('detailModal')" class="text-slate-400 hover:text-rose-500 text-3xl"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div id="detailViewActions" class="hidden mb-5 flex flex-wrap gap-2">
+        <button type="button" id="btnDetailEdit" onclick="window.detailSwitchToEdit()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-royal-50 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 border border-royal-200 dark:border-royal-700 hover:bg-royal-100 transition"><i class="fa-solid fa-pen"></i> แก้ไขข้อมูลโครงการ</button>
       </div>
       <form onsubmit="window.handleEditProject(event)" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
         <input type="hidden" id="editSubIDs">
@@ -1916,7 +1897,7 @@
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">โครงการ Nationwide</label><input type="text" id="ePhase" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">แผนก</label><select id="eDept" onchange="window.refreshProjectInspectorDatalist()" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></select></div>
          <div>
-           <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">วันที่เริ่มนับงวด 1</label>
+           <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">วันที่เริ่มนับงวด 1(วันเริ่มให้บริการ)</label>
            <input type="text" id="eStartDate" required class="date-th w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500">
            <label class="mt-2 flex items-center gap-2 cursor-pointer text-xs font-bold text-slate-600 dark:text-slate-400 select-none">
              <input type="checkbox" id="eTrialPeriod" class="w-4 h-4 rounded border-slate-300 text-royal-600 focus:ring-royal-500">
@@ -1924,9 +1905,9 @@
            </label>
          </div>
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-sky-600 dark:text-sky-400">ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ</label><input type="number" step="0.01" id="ekWp" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น 15.5"></div>
-          <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-emerald-600 dark:text-emerald-400">ขนาดติดตั้ง (kWp) ตามติดตั้งจริง</label><input type="number" step="0.01" id="ekWpActual" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ไม่บังคับ"></div>
+          <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-emerald-600 dark:text-emerald-400">ขนาดติดตั้ง (kWp) ตามติดตั้งจริง(as-built)</label><input type="number" step="0.01" id="ekWpActual" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ไม่บังคับ"></div>
           <div>
-            <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">พื้นที่</label>
+            <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เขตพื้นที่ กฟภ.</label>
             <select id="eRegion" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold">
               <option value="">-- ระบุ --</option>
               <option value="กฟน.1">กฟน.1</option><option value="กฟน.2">กฟน.2</option><option value="กฟน.3">กฟน.3</option>
@@ -1958,6 +1939,7 @@
           <div class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">หมายเหตุ</label><textarea id="eRemarks" rows="3" maxlength="2000" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 resize-none" placeholder="บันทึกหมายเหตุเพิ่มเติมเกี่ยวกับโครงการ..."></textarea></div>
         </div>
 
+        <div id="detailIncidentSummary" class="md:col-span-2 hidden"></div>
         <div id="projectOmPanel" class="md:col-span-2 bg-teal-50 dark:bg-teal-900/10 p-5 rounded-2xl border border-teal-200 dark:border-teal-800 shadow-inner">
           <div class="flex justify-between items-center mb-3 flex-wrap gap-2">
             <h3 class="font-bold text-base text-teal-800 dark:text-teal-300"><i class="fa-solid fa-solar-panel mr-2"></i>ข้อมูล O&amp;M</h3>
@@ -1987,13 +1969,16 @@
 
         <div id="mainMetersGroupEdit" class="bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl mt-5 border border-slate-200 dark:border-slate-700 shadow-inner">
           <div class="flex justify-between items-center mb-4">
-            <h3 class="font-bold text-base text-royal-800 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-2"></i>หมายเลขมิเตอร์ (วันที่ตัดรอบบิล)</h3>
+            <h3 class="font-bold text-base text-royal-800 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-2"></i>หมายเลขมิเตอร์ (วันที่หน่วยต้องนำส่ง)</h3>
             <button type="button" onclick="window.addEditMeterRow()" class="text-xs bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 px-4 py-2 rounded-xl font-bold shadow-sm transition">+ เพิ่มมิเตอร์</button>
           </div>
           <div id="eMetersContainer" class="space-y-3"></div>
         </div>
         <div class="flex justify-end pt-5"><button type="submit" id="btnEditProject" class="btn-primary px-12 py-3.5 rounded-2xl text-base font-bold shadow-xl">บันทึกการแก้ไข</button></div>
       </form>
+      <div id="detailViewDelete" class="hidden mt-8 pt-5 border-t border-slate-200 dark:border-slate-700 flex justify-end">
+        <button type="button" onclick="window.detailDeleteProject()" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold text-rose-600 bg-rose-50 dark:bg-rose-900/20 border border-rose-200 dark:border-rose-800 hover:bg-rose-100 transition"><i class="fa-solid fa-trash"></i> ลบโครงการ</button>
+      </div>
     </div>
   </div>
   <div id="phaseEditModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center z-[200] p-4">

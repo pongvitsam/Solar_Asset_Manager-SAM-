@@ -59,7 +59,7 @@ pub fn ensure_schema(conn: &Connection) -> R<()> {
     for st in incident_schema_stmts() {
         conn.execute(st, [])?;
     }
-    for col in ["party_letters TEXT DEFAULT ''", "case_title TEXT DEFAULT ''", "recorder_name TEXT DEFAULT ''"] {
+    for col in ["party_letters TEXT DEFAULT ''", "case_title TEXT DEFAULT ''", "recorder_name TEXT DEFAULT ''", "category TEXT DEFAULT 'problem'", "category_label TEXT DEFAULT ''"] {
         if let Err(e) = conn.execute(&format!("ALTER TABLE project_incidents ADD COLUMN {}", col), []) {
             if !e.to_string().to_lowercase().contains("duplicate column") {
                 return Err(e.into());
@@ -105,7 +105,7 @@ pub fn map_project_incident_row(
     m
 }
 
-const INCIDENT_SELECT: &str = "SELECT id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,COALESCE(case_title,''),title,description,status,files,created_by,created_at,updated_by,updated_at,COALESCE(party_letters,''),COALESCE(recorder_name,'') FROM project_incidents";
+const INCIDENT_SELECT: &str = "SELECT id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,COALESCE(case_title,''),title,description,status,files,created_by,created_at,updated_by,updated_at,COALESCE(party_letters,''),COALESCE(recorder_name,''),COALESCE(NULLIF(category,''),'problem'),COALESCE(category_label,'') FROM project_incidents";
 
 fn scan_incident(r: &rusqlite::Row) -> rusqlite::Result<JMap> {
     let g = |i: usize| r.get::<_, Option<String>>(i).map(|o| o.unwrap_or_default());
@@ -119,6 +119,12 @@ fn scan_incident(r: &rusqlite::Row) -> rusqlite::Result<JMap> {
     let rn = g(19)?;
     row.insert("RecorderName".into(), json!(rn));
     row.insert("recorderName".into(), json!(rn));
+    let cat = g(20)?;
+    let cat_label = g(21)?;
+    row.insert("Category".into(), json!(cat));
+    row.insert("category".into(), json!(cat));
+    row.insert("CategoryLabel".into(), json!(cat_label));
+    row.insert("categoryLabel".into(), json!(cat_label));
     Ok(row)
 }
 
@@ -142,7 +148,7 @@ pub fn incident_matches_dept(user: Option<&UserRecord>, project: &JMap) -> bool 
 pub fn incident_search_text(row: &JMap) -> String {
     let keys = [
         "CaseTitle", "caseTitle", "Title", "title", "Description", "description", "LetterNo", "letterNo", "PartyLetters",
-        "partyLetters",
+        "partyLetters", "CategoryLabel",
     ];
     keys.iter().map(|k| row.get(*k).map(to_string).unwrap_or_default()).collect::<Vec<_>>().join(" ").to_lowercase()
 }
@@ -160,6 +166,9 @@ pub fn normalize_party_letters(raw: &Value) -> String {
             }
         }
     };
+    if let Some(Value::Array(arr)) = src.as_ref().and_then(|m| m.get("letters")) {
+        return normalize_letters_v2(arr);
+    }
     let mut out = JMap::new();
     for key in ["vendor", "pea", "customer"] {
         let mut slot = json!({"letterNo":"","letterDate":"","detail":""});
@@ -171,6 +180,66 @@ pub fn normalize_party_letters(raw: &Value) -> String {
         out.insert(key.into(), slot);
     }
     Value::Object(out).to_string()
+}
+
+/// หนังสือแบบรายการ (v2): {"v":2,"letters":[{id,from,to,fromName,toName,letterNo,letterDate,subject,detail}]}
+fn normalize_letters_v2(arr: &[Value]) -> String {
+    let allowed = ["company", "pea", "customer", "other"];
+    let mut out: Vec<Value> = vec![];
+    let mut seen: HashSet<String> = HashSet::new();
+    for item in arr.iter().take(200) {
+        let Value::Object(m) = item else { continue };
+        let t = |keys: &[&str], max: usize| -> String { to_string(&any_first(m, keys)).trim().chars().take(max).collect() };
+        let letter_no = t(&["letterNo", "LetterNo"], 120);
+        let letter_date = t(&["letterDate", "LetterDate"], 40);
+        let subject = t(&["subject", "Subject"], 300);
+        let detail = t(&["detail", "Detail"], 4000);
+        if letter_no.is_empty() && letter_date.is_empty() && subject.is_empty() && detail.is_empty() {
+            continue;
+        }
+        let pick = |keys: &[&str]| -> String {
+            let v = t(keys, 20);
+            if allowed.contains(&v.as_str()) { v } else { "other".to_string() }
+        };
+        let mut id = t(&["id", "ID"], 40);
+        if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            id = format!("L{}", out.len() + 1);
+        }
+        let base = id.clone();
+        let mut n = 2;
+        while seen.contains(&id) {
+            id = format!("{}-{}", base, n);
+            n += 1;
+        }
+        seen.insert(id.clone());
+        out.push(json!({
+            "id": id, "from": pick(&["from"]), "to": pick(&["to"]),
+            "fromName": t(&["fromName"], 120), "toName": t(&["toName"], 120),
+            "letterNo": letter_no, "letterDate": letter_date, "subject": subject, "detail": detail
+        }));
+    }
+    json!({"v": 2, "letters": out}).to_string()
+}
+
+fn letters_v2(letters_json: &str) -> Option<Vec<Value>> {
+    let v: Value = serde_json::from_str(letters_json).ok()?;
+    match v.get("letters")? {
+        Value::Array(a) => Some(a.clone()),
+        _ => None,
+    }
+}
+
+/// ทิศทางตามผู้ส่ง/ผู้รับ → รหัส event_type เดิม (ใช้กรอง/แสดงผลย้อนหลัง)
+fn letter_flow(l: &Value) -> &'static str {
+    let f = l.get("from").and_then(|x| x.as_str()).unwrap_or("");
+    let t = l.get("to").and_then(|x| x.as_str()).unwrap_or("");
+    match (f, t) {
+        ("company", "pea") => "vendor_report",
+        ("pea", "customer") => "pea_to_customer",
+        ("customer", "pea") => "customer_to_pea",
+        ("pea", "pea") => "pea_internal",
+        _ => "other",
+    }
 }
 
 fn party_slot(letters_json: &str, slot: &str) -> Option<HashMap<String, String>> {
@@ -193,6 +262,9 @@ pub fn incident_matches_event_type(row: &JMap, type_f: &str) -> bool {
         return true;
     }
     let letters = to_string(&any_first(row, &["PartyLetters", "partyLetters"]));
+    if let Some(ls) = letters_v2(&letters) {
+        return ls.iter().any(|l| letter_flow(l) == type_f);
+    }
     match type_f {
         "vendor_report" => party_slot_filled(&letters, "vendor"),
         "pea_to_customer" => party_slot_filled(&letters, "pea"),
@@ -252,6 +324,7 @@ pub fn search_project_incidents(conn: &Connection, data: &JMap, user_name: &str)
     let project_f = to_string(&any_first(data, &["projectId", "projectID"])).trim().to_string();
     let type_f = to_string(&get("eventTypeFilter")).trim().to_string();
     let status_f = to_string(&get("statusFilter")).trim().to_string();
+    let category_f = to_string(&get("categoryFilter")).trim().to_string();
     let year_f = int_from_any(&any_first(data, &["eventYearBE", "eventYear", "contractYear"]));
 
     let projects = crate::projects::list_projects_maps(conn)?;
@@ -317,6 +390,9 @@ pub fn search_project_incidents(conn: &Connection, data: &JMap, user_name: &str)
             continue;
         }
         if !status_f.is_empty() && status_f != "all" && gs("Status") != status_f {
+            continue;
+        }
+        if !category_f.is_empty() && category_f != "all" && gs("Category") != category_f {
             continue;
         }
         if year_f > 0 && incident_event_year_be(&gs("EventDate")) != year_f {
@@ -433,6 +509,26 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
         files = "[]".into();
     }
     let party_letters = normalize_party_letters(&any_first(data, &["partyLetters", "PartyLetters"]));
+    let mut category = g(&["category", "Category"]);
+    if !["problem", "holder_change", "insurance", "contract_change", "other"].contains(&category.as_str()) {
+        category = "problem".into();
+    }
+    let category_label: String = g(&["categoryLabel", "CategoryLabel"]).trim().chars().take(120).collect();
+    if let Some(ls) = letters_v2(&party_letters) {
+        for l in &ls {
+            if letter_no.is_empty() {
+                letter_no = l.get("letterNo").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            }
+            if letter_date.is_empty() {
+                letter_date = l.get("letterDate").and_then(|x| x.as_str()).unwrap_or("").trim().to_string();
+            }
+        }
+        if ls.len() > 1 {
+            event_type = "site_bundle".into();
+        } else if ls.len() == 1 {
+            event_type = letter_flow(&ls[0]).into();
+        }
+    } else {
     if letter_no.is_empty() || letter_date.is_empty() {
         for key in ["vendor", "pea", "customer"] {
             if let Some(slot) = party_slot(&party_letters, key) {
@@ -457,6 +553,7 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
             event_type = "customer_to_pea".into();
         }
     }
+    }
 
     let now = now_utc();
     let mut id = g(&["id", "ID"]);
@@ -473,8 +570,8 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
     let is_new = !exists;
     if is_new {
         conn.execute(
-            "INSERT INTO project_incidents(id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,case_title,title,description,status,files,party_letters,created_by,created_at,updated_by,updated_at,recorder_name) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            params![id, project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, user_name, now, recorder_name],
+            "INSERT INTO project_incidents(id,project_id,scope_type,scope_key,target_project_ids,event_type,event_date,letter_no,letter_date,case_title,title,description,status,files,party_letters,created_by,created_at,updated_by,updated_at,recorder_name,category,category_label) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            params![id, project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, user_name, now, recorder_name, category, category_label],
         )?;
     } else {
         let existing_pid: Option<String> = conn
@@ -487,8 +584,8 @@ pub fn save_project_incident(ctx: &Ctx, conn: &Connection, data: &JMap, user_nam
             _ => return Ok(denied("ไม่มีสิทธิ์")),
         }
         conn.execute(
-            "UPDATE project_incidents SET project_id=?,scope_type=?,scope_key=?,target_project_ids=?,event_type=?,event_date=?,letter_no=?,letter_date=?,case_title=?,title=?,description=?,status=?,files=?,party_letters=?,updated_by=?,updated_at=?,recorder_name=? WHERE id=?",
-            params![project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, recorder_name, id],
+            "UPDATE project_incidents SET project_id=?,scope_type=?,scope_key=?,target_project_ids=?,event_type=?,event_date=?,letter_no=?,letter_date=?,case_title=?,title=?,description=?,status=?,files=?,party_letters=?,updated_by=?,updated_at=?,recorder_name=?,category=?,category_label=? WHERE id=?",
+            params![project_id, scope_type, scope_key, target_project_ids, event_type, event_date, letter_no, letter_date, case_title, title, description, status, files, party_letters, user_name, now, recorder_name, category, category_label, id],
         )?;
         let _ = crate::files::relocate_incident_files(conn, &project_id, &id);
     }

@@ -1853,6 +1853,39 @@ window.calcDuration = function(m, s) {
   } 
 };
 
+   // ปุ่มในหน้ารายละเอียด (โหมดดู): แก้ไข / ลบ + สรุปเหตุการณ์/หนังสือ
+   window.updateDetailViewActions = function(readOnly) {
+      var pid = (document.getElementById('eProjId') || {}).value || '';
+      var p = pid ? window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pid); }) : null;
+      var canEdit = !!(p && window.checkAccess(window.projectDeptId(p)));
+      var canDel = canEdit && typeof window.canDeleteProject === 'function' && window.canDeleteProject();
+      var a = document.getElementById('detailViewActions'), d = document.getElementById('detailViewDelete');
+      if (a) a.classList.toggle('hidden', !(readOnly && canEdit));
+      if (d) d.classList.toggle('hidden', !(readOnly && canDel));
+   };
+   window.detailSwitchToEdit = function() { window.setDetailModalReadOnly(false); };
+   window.detailDeleteProject = function() {
+      var pid = (document.getElementById('eProjId') || {}).value || '';
+      if (!pid) return;
+      window.deleteProj(pid, function() { window.closeModal('detailModal'); });
+   };
+   window.renderDetailIncidentSummary = function(pid) {
+      var el = document.getElementById('detailIncidentSummary'); if (!el) return;
+      pid = String(pid || '');
+      var list = (window.isAuthenticatedUser && window.isAuthenticatedUser() ? (allData.projectIncidents || []) : []).filter(function(inc) {
+         var main = String(inc.ProjectID || inc.projectId || '').trim();
+         var tg = String(inc.TargetProjectIds || inc.targetProjectIds || '').split(',').map(function(x) { return x.trim(); });
+         return main === pid || tg.indexOf(pid) >= 0;
+      }).sort(function(a, b) { return String(b.EventDate || b.eventDate || '').localeCompare(String(a.EventDate || a.eventDate || '')); });
+      if (!list.length) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+      var rows = list.slice(0, 5).map(function(inc) {
+         var st = window.INCIDENT_STATUS_LABELS ? (window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '') : '';
+         return '<li class="flex items-start justify-between gap-3 py-2 border-b border-violet-100 dark:border-violet-900/40 last:border-0"><span class="min-w-0"><b class="text-xs">' + window.esc(window.formatDateTH(inc.EventDate || inc.eventDate) || '—') + '</b> · <span class="text-sm">' + window.esc(window.getIncidentCaseTitle(inc)) + '</span></span><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-white dark:bg-slate-800 text-slate-600 shrink-0">' + window.esc(st) + '</span></li>';
+      }).join('');
+      el.classList.remove('hidden');
+      el.innerHTML = '<div class="bg-violet-50 dark:bg-violet-900/10 p-5 rounded-2xl border border-violet-200 dark:border-violet-800"><div class="flex justify-between items-center mb-2 flex-wrap gap-2"><h3 class="font-bold text-base text-violet-800 dark:text-violet-300"><i class="fa-solid fa-file-circle-exclamation mr-2"></i>เหตุการณ์/หนังสือ <span class="text-xs font-bold">(' + list.length + ' รายการ)</span></h3><button type="button" onclick="window.openIncidentLogForProject()" class="text-xs btn-primary px-3 py-2 rounded-xl font-bold">ดูทั้งหมด</button></div><ul>' + rows + '</ul></div>';
+   };
+
    window.openDetailView = function(id) {
       window.openDetail(id);
       window.setDetailModalReadOnly(true);
@@ -1932,6 +1965,7 @@ window.calcDuration = function(m, s) {
       if (!window.deptVaultItems.length && window.currentUser && window.currentUser.role !== 'guest') window.loadDeptVault();
       setTimeout(function() { window.renderProjectOmPanel(p); }, window.deptVaultItems.length ? 0 : 400);
       window.showModal('detailModal');
+      window.renderDetailIncidentSummary(String(p.ID || id));
       setTimeout(function() { window.refreshDetailCtxFiles(String(p.ID || id)); }, 50);
     };
 
@@ -2074,7 +2108,7 @@ window.addSiteRow = function(containerId, data = null) {
             <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ชื่อสาขา/สถานที่</label><input type="text" class="s-name w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition" value="${eName}"></div>
             <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">kWp ตามเสนอ</label><input type="number" step="0.01" class="s-kwp w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition" value="${eKwp}"></div>
             <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">kWp ติดตั้งจริง</label><input type="number" step="0.01" class="s-kwp-actual w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition" value="${eKwpActual}" placeholder="ไม่บังคับ"></div>
-            <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">พื้นที่</label><select class="s-region w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition"><option value="${eRegion}">${eRegion || '--ระบุ--'}</option><option value="กฟน.1">กฟน.1</option><option value="กฟน.2">กฟน.2</option><option value="กฟน.3">กฟน.3</option><option value="กฟฉ.1">กฟฉ.1</option><option value="กฟฉ.2">กฟฉ.2</option><option value="กฟฉ.3">กฟฉ.3</option><option value="กฟก.1">กฟก.1</option><option value="กฟก.2">กฟก.2</option><option value="กฟก.3">กฟก.3</option><option value="กฟต.1">กฟต.1</option><option value="กฟต.2">กฟต.2</option><option value="กฟต.3">กฟต.3</option></select></div>
+            <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">เขตพื้นที่ กฟภ.</label><select class="s-region w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition"><option value="${eRegion}">${eRegion || '--ระบุ--'}</option><option value="กฟน.1">กฟน.1</option><option value="กฟน.2">กฟน.2</option><option value="กฟน.3">กฟน.3</option><option value="กฟฉ.1">กฟฉ.1</option><option value="กฟฉ.2">กฟฉ.2</option><option value="กฟฉ.3">กฟฉ.3</option><option value="กฟก.1">กฟก.1</option><option value="กฟก.2">กฟก.2</option><option value="กฟก.3">กฟก.3</option><option value="กฟต.1">กฟต.1</option><option value="กฟต.2">กฟต.2</option><option value="กฟต.3">กฟต.3</option></select></div>
             
             <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">วันที่เริ่ม (COD)</label><input type="text" id="${siteId}_date" class="s-start-date w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition" value="" placeholder="วว/ดด/ปปปป"><label class="mt-2 flex items-center gap-2 cursor-pointer text-[11px] font-bold text-slate-600 dark:text-slate-400 select-none"><input type="checkbox" class="s-trial-period w-4 h-4 rounded border-slate-300 text-royal-600 focus:ring-royal-500"><span>งวดทดลอง</span></label></div>
             <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">พิกัด (Lat, Lng)</label><input type="text" class="s-location w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white transition" value="${eLocation}" placeholder="เช่น 13.12, 100.56"></div>
@@ -2084,7 +2118,7 @@ window.addSiteRow = function(containerId, data = null) {
         
         <div class="bg-slate-50 dark:bg-slate-900/50 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
             <div class="flex justify-between items-center mb-4">
-                <h5 class="font-bold text-xs text-royal-700 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-1"></i> หมายเลขมิเตอร์ (วันที่ตัดรอบบิล)</h5>
+                <h5 class="font-bold text-xs text-royal-700 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-1"></i> หมายเลขมิเตอร์ (วันที่หน่วยต้องนำส่ง)</h5>
                 <button type="button" onclick="window.addSubSiteMeterRow('${meterContainerId}')" class="text-[10px] bg-white dark:bg-slate-700 text-royal-600 border border-slate-300 px-3 py-1.5 rounded-lg font-bold shadow-sm hover:bg-royal-50 transition">+ เพิ่มมิเตอร์</button>
             </div>
             <div id="${meterContainerId}" class="subsite-meters-container space-y-2"></div>
@@ -2490,9 +2524,10 @@ window.handleEditProject = async function(e) {
       });
     };
 
-    window.deleteProj = function(id) {
+    window.deleteProj = function(id, onConfirmed) {
       Swal.fire({title: 'ยืนยันการลบ?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30', background: window.getMacTheme().bg, color: window.getMacTheme().text}).then(function(r) {
         if(!r.isConfirmed) return;
+        if (typeof onConfirmed === 'function') onConfirmed();
         const p = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(id); });
         let ids = p ? (p.SubIDs || [id]) : [id];
         if (!ids || ids.length === 0) ids = [id];
@@ -5271,8 +5306,81 @@ window.INCIDENT_EVENT_TYPES = [
     { id: 'site_bundle', label: 'หนังสือครบ 3 ทาง', from: 'บริษัท / กฟภ. / ลูกค้า', to: 'ไซต์', badge: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200' },
     { id: 'other', label: 'อื่น ๆ', from: '—', to: '—', badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }
 ];
-window.INCIDENT_STATUS_LABELS = { open: 'เปิดเรื่อง', monitoring: 'ติดตาม', resolved: 'แก้ไขแล้ว', closed: 'ปิดเรื่อง' };
+window.INCIDENT_STATUS_LABELS = { open: 'เปิดเรื่อง', monitoring: 'ติดตาม', resolved: 'แก้ไขแล้ว / เสร็จสิ้น', closed: 'ปิดเรื่อง' };
 window._incidentUi = window._incidentUi || { page: 1, total: 0, items: [], expanded: {}, presetProjectId: '', loading: false, activeCaseKey: '', persistedIds: {}, eventYearsBE: [], pendingRender: false, afterRender: null };
+window.INCIDENT_CATEGORIES = [
+    { id: 'problem', label: 'ปัญหา / ข้อร้องเรียน', short: 'ปัญหา', icon: 'fa-triangle-exclamation', badge: 'bg-rose-100 text-rose-800 dark:bg-rose-900/40 dark:text-rose-200', titleLabel: 'ชื่อเรื่องที่มีปัญหา', hints: [] },
+    { id: 'holder_change', label: 'เปลี่ยนผู้ถือสัญญา', short: 'เปลี่ยนผู้ถือสัญญา', icon: 'fa-people-arrows', badge: 'bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-200', titleLabel: 'ชื่อเหตุการณ์', hints: ['ขายบริษัท', 'โอนกิจการ', 'ควบรวมกิจการ', 'เปลี่ยนชื่อบริษัท', 'ขอเปลี่ยนผู้ถือสัญญา'] },
+    { id: 'insurance', label: 'ประกันภัย', short: 'ประกันภัย', icon: 'fa-shield-halved', badge: 'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200', titleLabel: 'ชื่อเหตุการณ์', hints: ['กรมธรรม์ใกล้หมดอายุ', 'ไม่ต่ออายุกรมธรรม์', 'ต่ออายุกรมธรรม์', 'เปลี่ยนบริษัทประกันภัย', 'เคลมประกันภัย'] },
+    { id: 'contract_change', label: 'แก้ไข / ต่ออายุสัญญา', short: 'แก้ไข/ต่ออายุสัญญา', icon: 'fa-file-signature', badge: 'bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200', titleLabel: 'ชื่อเหตุการณ์', hints: ['ต่ออายุสัญญา', 'ขยายระยะเวลาสัญญา', 'แก้ไขข้อกำหนดสัญญา', 'ปรับอัตรารับซื้อไฟฟ้า', 'บอกเลิกสัญญา'] },
+    { id: 'other', label: 'อื่น ๆ (ระบุเอง)', short: 'อื่น ๆ', icon: 'fa-ellipsis', badge: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200', titleLabel: 'ชื่อเหตุการณ์', hints: [] }
+];
+window.getIncidentCategoryMeta = function(id) {
+    return window.INCIDENT_CATEGORIES.find(function(c) { return c.id === id; }) || window.INCIDENT_CATEGORIES[0];
+};
+window.getIncidentCategoryId = function(inc) { return String((inc && (inc.Category || inc.category)) || 'problem') || 'problem'; };
+window.getIncidentCategoryText = function(inc) {
+    var id = window.getIncidentCategoryId(inc), label = String((inc && (inc.CategoryLabel || inc.categoryLabel)) || '').trim();
+    return (id === 'other' && label) ? label : window.getIncidentCategoryMeta(id).short;
+};
+window.INCIDENT_PARTIES = [
+    { id: 'company', label: 'บริษัท (ผู้ถือสัญญา)', short: 'บริษัท' },
+    { id: 'pea', label: 'กฟภ.', short: 'กฟภ.' },
+    { id: 'customer', label: 'ลูกค้า', short: 'ลูกค้า' },
+    { id: 'other', label: 'หน่วยงานอื่น (ระบุชื่อ)', short: 'หน่วยงานอื่น' }
+];
+window.incidentPartyShort = function(code, name) {
+    if (code === 'other') return String(name || '').trim() || 'หน่วยงานอื่น';
+    var p = window.INCIDENT_PARTIES.find(function(x) { return x.id === code; });
+    return p ? p.short : String(code || '—');
+};
+window.incidentLetterDirection = function(l) {
+    var f = l && l.from, t = l && l.to;
+    if (f === 'pea' && t === 'pea') return { id: 'int', label: 'ภายใน กฟภ.', cls: 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200' };
+    if (t === 'pea') return { id: 'in', label: 'รับ', cls: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200' };
+    if (f === 'pea') return { id: 'out', label: 'ส่ง', cls: 'bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-200' };
+    return { id: 'ext', label: 'ระหว่างหน่วยงานอื่น', cls: 'bg-violet-100 text-violet-800 dark:bg-violet-900/40 dark:text-violet-200' };
+};
+window.getIncidentLetters = function(inc) {
+    var raw = inc && (inc.PartyLetters || inc.partyLetters), obj = null;
+    if (raw && typeof raw === 'object') obj = raw;
+    else if (typeof raw === 'string' && raw.trim()) { try { obj = JSON.parse(raw); } catch (e) { obj = null; } }
+    var out = [];
+    if (obj && Array.isArray(obj.letters)) {
+        obj.letters.forEach(function(l, i) {
+            out.push({ id: String(l.id || ('L' + (i + 1))), from: l.from || 'other', to: l.to || 'other', fromName: l.fromName || '', toName: l.toName || '', letterNo: l.letterNo || '', letterDate: l.letterDate || '', subject: l.subject || '', detail: l.detail || '' });
+        });
+        return out;
+    }
+    var p = window.parseIncidentParties(inc), has = function(x) { return !!(x.letterNo || x.letterDate || x.detail); };
+    [['vendor', 'company', 'pea'], ['pea', 'pea', 'customer'], ['customer', 'customer', 'pea']].forEach(function(m) {
+        var x = p[m[0]];
+        if (has(x)) out.push({ id: m[0], from: m[1], to: m[2], fromName: '', toName: '', letterNo: x.letterNo, letterDate: x.letterDate, subject: '', detail: x.detail });
+    });
+    return out;
+};
+window.summarizeIncidentLetters = function(incs) {
+    var sum = { total: 0, in: 0, out: 0, other: 0, flows: {} };
+    (incs || []).forEach(function(inc) {
+        window.getIncidentLetters(inc).forEach(function(l) {
+            sum.total++;
+            var d = window.incidentLetterDirection(l).id;
+            if (d === 'in') sum.in++; else if (d === 'out') sum.out++; else sum.other++;
+            var k = window.incidentPartyShort(l.from, l.fromName) + ' → ' + window.incidentPartyShort(l.to, l.toName);
+            sum.flows[k] = (sum.flows[k] || 0) + 1;
+        });
+    });
+    return sum;
+};
+window.incidentPartySummary = function(inc) { return window.incidentLettersSummaryText(window.summarizeIncidentLetters([inc])); };
+window.incidentLettersSummaryText = function(sum) {
+    if (!sum.total) return 'ไม่มีหนังสือ';
+    var bits = [];
+    if (sum.in) bits.push('รับ ' + sum.in);
+    if (sum.out) bits.push('ส่ง ' + sum.out);
+    if (sum.other) bits.push('อื่น ๆ ' + sum.other);
+    return 'หนังสือ ' + sum.total + ' ฉบับ (' + bits.join(' · ') + ')';
+};
 window.getIncidentEventTypeMeta = function(typeId) {
     return window.INCIDENT_EVENT_TYPES.find(function(t) { return t.id === typeId; }) || window.INCIDENT_EVENT_TYPES[window.INCIDENT_EVENT_TYPES.length - 1];
 };
@@ -5301,12 +5409,15 @@ window.getIncidentProjectLabel = function(p) {
     var region = String(p.PEARegion || p.peaRegion || '').trim();
     var meter = String(p.MeterNo || p.meterNo || '').trim();
     var meterCount = Array.isArray(p.AllMeters) ? p.AllMeters.filter(Boolean).length : 0;
+    var isNW = window.getProjectCategory(p) === 'nationwide';
     var bits = [];
-    if (company) bits.push(company);
-    if (title && title !== company) bits.push(title);
+    // Nationwide: บริษัท · โครงการ/เฟส · เขต   |   รายแห่ง: แสดงเป็นชื่อสถานที่ (บริษัทไปอยู่บรรทัดรองในรายการ)
+    if (isNW && company) bits.push(company);
+    if (title && (!isNW || title !== company)) bits.push(title);
+    else if (!isNW && company) bits.push(company);
     if (region) bits.push(region);
-    if (meterCount > 1) bits.push(meterCount + ' มิเตอร์');
-    else if (meter) bits.push('มิเตอร์ ' + meter);
+    // มีหลายมิเตอร์ → ไม่แสดง (ซ้ำกันทุกโครงการ) แสดงเลขมิเตอร์เฉพาะที่มีมิเตอร์เดียว
+    if (meterCount <= 1 && meter) bits.push('มิเตอร์ ' + meter);
     return bits.join(' · ') || String(p.ID || p.id || '');
 };
 window.getIncidentProjectSearchBlob = function(p) {
@@ -5322,7 +5433,7 @@ window.getIncidentScopeSiteCount = function(p) {
 window.shouldShowIncidentScope = function(p) { return window.getIncidentScopeSiteCount(p) > 1; };
 window.updateIncidentFormFieldNumbers = function(showScope) {
     var n = showScope ? 3 : 2;
-    var map = { incLabelEventDate: n, incLabelLetterDate: n + 1, incLabelLetterNo: n + 2, incLabelTitle: n + 3, incLabelStatus: n + 4, incLabelDesc: n + 5 };
+    var map = { incLabelCategory: n, incLabelEventDate: n + 1, incLabelTitle: n + 2, incLabelStatus: n + 3, incLabelDesc: n + 4 };
     Object.keys(map).forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = String(map[id]); });
 };
 window.getIncidentProjectList = function() {
@@ -5394,7 +5505,11 @@ window.renderIncProjectSuggestions = function(q) {
     box.innerHTML = items.map(function(p, i) {
         var label = window.getIncidentProjectLabel(p);
         var dept = String(p.Department || p.department || '').trim();
-        var sub = dept ? '<span class="block text-[10px] text-slate-400 mt-0.5">' + window.esc(dept) + '</span>' : '';
+        var comp = String(p.Company || p.company || '').trim();
+        var subBits = [];
+        if (comp && window.getProjectCategory(p) !== 'nationwide') subBits.push(comp);
+        if (dept) subBits.push(dept);
+        var sub = subBits.length ? '<span class="block text-[10px] text-slate-400 mt-0.5">' + window.esc(subBits.join(' · ')) + '</span>' : '';
         return '<button type="button" role="option" data-idx="' + i + '" onclick="window.selectIncProjectSuggestion(' + i + ')" class="map-place-suggest-item w-full text-left px-3 py-2.5 text-sm hover:bg-royal-50 dark:hover:bg-slate-700 border-b border-slate-100 dark:border-slate-700 last:border-b-0 transition"><span class="font-medium text-slate-700 dark:text-slate-200">' + window.esc(label) + '</span>' + sub + '</button>';
     }).join('');
     box.classList.remove('hidden');
@@ -5512,7 +5627,7 @@ window.populateIncidentYearFilter = function(yearsFromServer) {
 window.getIncidentFilterPayload = function() {
     var yearEl = document.getElementById('incYearFilter'), pageSizeEl = document.getElementById('incPageSize');
     var yearVal = yearEl ? yearEl.value : 'all';
-    return { q: (document.getElementById('incSearch') || {}).value || '', deptFilter: (document.getElementById('incDeptFilter') || {}).value || 'all', eventTypeFilter: (document.getElementById('incTypeFilter') || {}).value || 'all', statusFilter: (document.getElementById('incStatusFilter') || {}).value || 'all', eventYearBE: yearVal === 'all' ? 0 : (parseInt(yearVal, 10) || 0), projectId: window._incidentUi.presetProjectId || '', page: window._incidentUi.page || 1, pageSize: pageSizeEl ? (parseInt(pageSizeEl.value, 10) || 50) : 50 };
+    return { q: (document.getElementById('incSearch') || {}).value || '', deptFilter: (document.getElementById('incDeptFilter') || {}).value || 'all', eventTypeFilter: 'all', categoryFilter: (document.getElementById('incTypeFilter') || {}).value || 'all', statusFilter: (document.getElementById('incStatusFilter') || {}).value || 'all', eventYearBE: yearVal === 'all' ? 0 : (parseInt(yearVal, 10) || 0), projectId: window._incidentUi.presetProjectId || '', page: window._incidentUi.page || 1, pageSize: pageSizeEl ? (parseInt(pageSizeEl.value, 10) || 50) : 50 };
 };
 window.incResetPageAndRender = function() { window._incidentUi.page = 1; window.renderIncidentLog(); };
 window.clearIncidentProjectFilter = function() { window._incidentUi.presetProjectId = ''; window.incResetPageAndRender(); };
@@ -5575,7 +5690,7 @@ window.renderIncidentLog = function() {
             window._incidentUi.eventYearsBE = res.eventYearsBE || res.EventYearsBE || [];
             window.populateIncidentYearFilter(window._incidentUi.eventYearsBE);
         }
-        if (bannerEl) bannerEl.innerHTML = 'พบ ' + (res.total || 0) + ' หนังสือ · จัดกลุ่มตามชื่อเรื่องที่มีปัญหา' + (window._incidentUi.presetProjectId ? ' <button type="button" onclick="window.clearIncidentProjectFilter()" class="text-violet-600 underline ml-1">(กรองตามโครงการ — ยกเลิก)</button>' : '');
+        if (bannerEl) bannerEl.innerHTML = 'พบ ' + (res.total || 0) + ' รอบเหตุการณ์ · จัดกลุ่มตามเรื่อง' + (window._incidentUi.presetProjectId ? ' <button type="button" onclick="window.clearIncidentProjectFilter()" class="text-violet-600 underline ml-1">(กรองตามโครงการ — ยกเลิก)</button>' : '');
         window._renderIncidentTimelineGrouped(listEl); window._updateIncidentPagination(res); window.applyRBAC();
         if (typeof window._incidentUi.afterRender === 'function') {
             var cb = window._incidentUi.afterRender; window._incidentUi.afterRender = null; try { cb(); } catch (e) {}
@@ -5592,7 +5707,7 @@ window.renderIncidentLog = function() {
 };
 window._updateIncidentPagination = function(res) {
     var pageSize = parseInt((document.getElementById('incPageSize') || {}).value, 10) || 50, total = res.total || 0, page = res.page || 1, maxPage = Math.max(1, Math.ceil(total / pageSize));
-    var info = document.getElementById('incPageInfo'); if (info) info.textContent = 'หน้า ' + page + '/' + maxPage + ' (' + total + ' หนังสือ)';
+    var info = document.getElementById('incPageInfo'); if (info) info.textContent = 'หน้า ' + page + '/' + maxPage + ' (' + total + ' รอบ)';
     var prev = document.getElementById('incPrevPage'), next = document.getElementById('incNextPage');
     if (prev) prev.disabled = page <= 1; if (next) next.disabled = page >= maxPage;
 };
@@ -5609,7 +5724,9 @@ window._buildIncidentCaseGroups = function(items) {
                 project: projMap[String(inc.ProjectID || inc.projectId || '')],
                 items: [],
                 latestDate: '',
-                status: 'open'
+                status: 'open',
+                category: window.getIncidentCategoryId(inc),
+                categoryLabel: String(inc.CategoryLabel || inc.categoryLabel || '')
             };
         }
         cases[key].items.push(inc);
@@ -5643,67 +5760,56 @@ window._renderIncidentTimelineGrouped = function(listEl) {
     }).map(function(pid) {
         var g = byProject[pid], expanded = window._incidentUi.expanded[pid] !== false;
         var cards = expanded ? '<div class="p-3 flex flex-col gap-2">' + g.cases.map(function(c) { return window._renderIncidentCaseCardHtml(c); }).join('') + '</div>' : '';
-        return '<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm"><button type="button" onclick="window.toggleIncidentGroup(\'' + window.esc(pid).replace(/'/g, "\\'") + '\')" class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 dark:bg-slate-900/50 text-left"><span class="font-bold text-sm truncate"><i class="fa-solid ' + (expanded ? 'fa-chevron-down' : 'fa-chevron-right') + ' text-slate-400 mr-2"></i>' + window.esc(window.getIncidentProjectLabel(g.project)) + '</span><span class="text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">' + g.cases.length + ' เรื่อง</span></button>' + cards + '</div>';
+        return '<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm"><button type="button" onclick="window.toggleIncidentGroup(\'' + window.esc(pid).replace(/'/g, "\\'") + '\')" class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 dark:bg-slate-900/50 text-left"><span class="font-bold text-sm truncate"><i class="fa-solid ' + (expanded ? 'fa-chevron-down' : 'fa-chevron-right') + ' text-slate-400 mr-2"></i>' + window.esc(window.getIncidentProjectLabel(g.project)) + '</span><span class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold text-slate-500">' + window.incidentLettersSummaryText(window.summarizeIncidentLetters([].concat.apply([], g.cases.map(function(c) { return c.items; })))) + '</span><span class="text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">' + g.cases.length + ' เรื่อง</span></span></button>' + cards + '</div>';
     }).join('');
 };
 window.toggleIncidentGroup = function(pid) { window._incidentUi.expanded[pid] = window._incidentUi.expanded[pid] === false; var listEl = document.getElementById('incidentTimeline'); if (listEl) window._renderIncidentTimelineGrouped(listEl); };
-window._renderIncidentCaseCardHtml = function(c) {
-    var statusLabel = window.INCIDENT_STATUS_LABELS[c.status] || c.status || '';
-    var keyEsc = window.esc(c.key).replace(/'/g, "\\'");
-    return '<button type="button" onclick="window.openIncidentCaseDetail(\'' + keyEsc + '\')" class="w-full text-left rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900/40 hover:border-royal-400 hover:bg-royal-50/40 dark:hover:bg-slate-700/40 px-4 py-3 transition shadow-sm">' +
-        '<div class="flex items-start justify-between gap-3">' +
-        '<div class="min-w-0"><p class="font-bold text-sm text-royal-900 dark:text-white truncate">' + window.esc(c.caseTitle) + '</p>' +
-        '<p class="text-[11px] text-slate-500 mt-1">' + window.esc(window.formatDateTH(c.latestDate) || '') + ' · ' + c.items.length + ' เหตุการณ์ · ' + window.esc(window.incidentPartySummary(c.items[0])) + '</p></div>' +
-        '<div class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">' + window.esc(statusLabel) + '</span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></div>' +
-        '</div></button>';
-};
-window.incidentPartySummary = function(inc) {
-    var p = window.parseIncidentParties(inc);
-    var bits = [];
-    if (p.vendor.letterNo || p.vendor.letterDate || p.vendor.detail) bits.push('บริษัท');
-    if (p.pea.letterNo || p.pea.letterDate) bits.push('กฟภ.');
-    if (p.customer.letterNo || p.customer.letterDate) bits.push('ลูกค้า');
-    return bits.length ? bits.join(' · ') : 'ยังไม่กรอกหนังสือ';
-};
 window.openIncidentCaseDetail = function(caseKey) {
     var cases = window._buildIncidentCaseGroups(window._incidentUi.items || []);
     var c = cases.find(function(x) { return x.key === caseKey; });
     if (!c) return;
     window._incidentUi.activeCaseKey = caseKey;
     window._incidentUi.activeCase = c;
+    var catMeta = window.getIncidentCategoryMeta(c.category);
     document.getElementById('incCaseModalTitle').textContent = c.caseTitle;
-    document.getElementById('incCaseModalSub').textContent = window.getIncidentProjectLabel(c.project) + ' · ' + c.items.length + ' เหตุการณ์';
+    document.getElementById('incCaseModalSub').textContent = window.getIncidentProjectLabel(c.project) + ' · ' + window.getIncidentCategoryText({ Category: c.category, CategoryLabel: c.categoryLabel }) + ' · ' + c.items.length + ' รอบ';
     var list = document.getElementById('incCaseLetterList');
     var canEdit = c.project && window.checkAccess(window.projectDeptId(c.project));
-    list.innerHTML = c.items.map(function(inc) {
-        var typeMeta = window.getIncidentEventTypeMeta(inc.EventType || inc.eventType);
+    var asc = c.items.slice().sort(function(a, b) { return String(a.EventDate || a.eventDate || '').localeCompare(String(b.EventDate || b.eventDate || '')); });
+    var roundNo = {}; asc.forEach(function(inc, i) { roundNo[String(inc.ID || inc.id || '')] = i + 1; });
+    var total = window.summarizeIncidentLetters(c.items);
+    var flowChips = Object.keys(total.flows).map(function(k) { return '<span class="text-[11px] font-bold px-2 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-600">' + window.esc(k) + ' <b class="text-violet-600">' + total.flows[k] + '</b></span>'; }).join('');
+    var summaryHtml = '<div class="rounded-2xl border border-violet-200 dark:border-violet-800 bg-violet-50/60 dark:bg-violet-950/20 p-4">' +
+        '<div class="flex flex-wrap items-center gap-2"><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg ' + catMeta.badge + '"><i class="fa-solid ' + catMeta.icon + ' mr-1"></i>' + window.esc(window.getIncidentCategoryText({ Category: c.category, CategoryLabel: c.categoryLabel })) + '</span>' +
+        '<span class="text-sm font-black text-royal-900 dark:text-white">รวม ' + c.items.length + ' รอบ · ' + window.esc(window.incidentLettersSummaryText(total)) + '</span></div>' +
+        (flowChips ? '<div class="flex flex-wrap gap-2 mt-3"><span class="text-[10px] font-bold text-slate-500 self-center">จากใครถึงใคร:</span>' + flowChips + '</div>' : '') + '</div>';
+    list.innerHTML = summaryHtml + c.items.map(function(inc) {
         var id = String(inc.ID || inc.id || '');
+        var idEsc = window.esc(id).replace(/'/g, "\\'");
         var actions = canEdit
-            ? '<div class="flex gap-1 mt-2"><button type="button" onclick="window.openIncidentModal(\'' + window.esc(id).replace(/'/g, "\\'") + '\')" class="text-xs text-royal-600 font-bold px-2 py-1 rounded-lg hover:bg-royal-50"><i class="fa-solid fa-pen mr-1"></i>แก้ไข</button><button type="button" onclick="window.deleteIncidentRecord(\'' + window.esc(id).replace(/'/g, "\\'") + '\')" class="text-xs text-rose-500 font-bold px-2 py-1 rounded-lg hover:bg-rose-50"><i class="fa-solid fa-trash mr-1"></i>ลบ</button></div>'
+            ? '<div class="flex gap-1 mt-3"><button type="button" onclick="window.openIncidentModal(\'' + idEsc + '\')" class="text-xs text-royal-600 font-bold px-2 py-1 rounded-lg hover:bg-royal-50"><i class="fa-solid fa-pen mr-1"></i>แก้ไข</button><button type="button" onclick="window.deleteIncidentRecord(\'' + idEsc + '\')" class="text-xs text-rose-500 font-bold px-2 py-1 rounded-lg hover:bg-rose-50"><i class="fa-solid fa-trash mr-1"></i>ลบ</button></div>'
             : '';
-        var parties = window.parseIncidentParties(inc);
-        var partySlots = [
-            { key: 'vendor', label: '1. หนังสือจากบริษัท → กฟภ.', box: 'border-orange-200 dark:border-orange-800' },
-            { key: 'pea', label: '2. หนังสือจาก กฟภ. ส่งให้ลูกค้า', box: 'border-blue-200 dark:border-blue-800' },
-            { key: 'customer', label: '3. หนังสือแจ้งความเสียหายจากลูกค้า', box: 'border-teal-200 dark:border-teal-800' }
-        ];
-        var partyHtml = partySlots.map(function(s) {
-            var slot = parties[s.key] || {};
-            return '<div class="rounded-xl border ' + s.box + ' p-3 mt-2 bg-white/70 dark:bg-slate-900/30">' +
-                '<p class="text-[10px] font-black mb-1">' + s.label + '</p>' +
-                '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300">' +
-                '<div><span class="text-slate-400">เลขที่หนังสือ</span><div class="font-mono font-bold">' + window.esc(slot.letterNo || '—') + '</div></div>' +
-                '<div><span class="text-slate-400">วันที่หนังสือ</span><div class="font-bold">' + window.esc(window.formatDateTH(slot.letterDate) || '—') + '</div></div>' +
-                '</div>' +
-                (slot.detail ? '<p class="text-xs text-slate-500 mt-2 whitespace-pre-wrap">' + window.esc(slot.detail) + '</p>' : '') +
-                '<div class="mt-2" data-inc-case-files="' + window.esc(id) + '" data-inc-party="' + s.key + '"></div></div>';
-        }).join('');
+        var letters = window.getIncidentLetters(inc);
+        var sum = window.summarizeIncidentLetters([inc]);
+        var lettersHtml = letters.length ? letters.map(function(l, i) {
+            var dir = window.incidentLetterDirection(l);
+            return '<div class="rounded-xl border border-slate-200 dark:border-slate-600 p-3 mt-2 bg-white/80 dark:bg-slate-900/30">' +
+                '<div class="flex flex-wrap items-center gap-2"><span class="text-[10px] font-black px-2 py-0.5 rounded-lg ' + dir.cls + '">' + window.esc(dir.label) + '</span>' +
+                '<span class="text-xs font-bold text-slate-700 dark:text-slate-200">' + window.esc(window.incidentPartyShort(l.from, l.fromName)) + ' <i class="fa-solid fa-arrow-right text-[10px] text-slate-400 mx-1"></i> ' + window.esc(window.incidentPartyShort(l.to, l.toName)) + '</span></div>' +
+                (l.subject ? '<p class="text-sm font-bold text-slate-800 dark:text-white mt-2">' + window.esc(l.subject) + '</p>' : '') +
+                '<div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300 mt-2">' +
+                '<div><span class="text-slate-400">เลขที่หนังสือ</span><div class="font-mono font-bold">' + window.esc(l.letterNo || '—') + '</div></div>' +
+                '<div><span class="text-slate-400">วันที่หนังสือ</span><div class="font-bold">' + window.esc(window.formatDateTH(l.letterDate) || '—') + '</div></div></div>' +
+                (l.detail ? '<p class="text-xs text-slate-500 mt-2 whitespace-pre-wrap">' + window.esc(l.detail) + '</p>' : '') +
+                '<div class="mt-2" data-inc-case-files="' + window.esc(id) + '" data-inc-party="' + window.esc(l.id) + '"></div></div>';
+        }).join('') : '<p class="text-xs text-slate-400 mt-2">ไม่มีหนังสือในรอบนี้</p>';
         return '<div class="rounded-2xl border border-slate-200 dark:border-slate-600 p-4 bg-slate-50/80 dark:bg-slate-900/40">' +
-            '<div class="flex flex-wrap items-center gap-2 mb-2"><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg ' + typeMeta.badge + '">' + window.esc(typeMeta.label) + '</span>' +
-            '<span class="text-xs text-slate-500">วันที่เกิดเหตุ <b class="text-slate-700 dark:text-slate-200">' + window.esc(window.formatDateTH(inc.EventDate || inc.eventDate) || '—') + '</b> · ' + window.esc(window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '') + '</span></div>' +
-            ((inc.Description || inc.description) ? '<p class="text-xs text-slate-500 mt-1 whitespace-pre-wrap">' + window.esc(inc.Description || inc.description) + '</p>' : '') + ((inc.RecorderName || inc.recorderName) ? '<p class="text-[11px] text-slate-500 mt-1"><i class="fa-regular fa-user mr-1"></i>ผู้บันทึก: <b>' + window.esc(inc.RecorderName || inc.recorderName) + '</b></p>' : '') +
-            partyHtml +
-            actions +
+            '<div class="flex flex-wrap items-center gap-2 mb-1"><span class="text-[10px] font-black px-2 py-0.5 rounded-lg bg-violet-600 text-white">รอบที่ ' + (roundNo[id] || '') + '</span>' +
+            '<span class="text-xs text-slate-500">วันที่เกิดเหตุ <b class="text-slate-700 dark:text-slate-200">' + window.esc(window.formatDateTH(inc.EventDate || inc.eventDate) || '—') + '</b> · ' + window.esc(window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '') + '</span>' +
+            '<span class="text-[11px] font-bold text-slate-500 ml-auto">' + window.esc(window.incidentLettersSummaryText(sum)) + '</span></div>' +
+            ((inc.Description || inc.description) ? '<p class="text-xs text-slate-500 mt-1 whitespace-pre-wrap">' + window.esc(inc.Description || inc.description) + '</p>' : '') +
+            ((inc.RecorderName || inc.recorderName) ? '<p class="text-[11px] text-slate-500 mt-1"><i class="fa-regular fa-user mr-1"></i>ผู้บันทึก: <b>' + window.esc(inc.RecorderName || inc.recorderName) + '</b></p>' : '') +
+            lettersHtml + actions +
             '<div class="mt-3 hidden" data-inc-case-legacy="' + window.esc(id) + '"></div></div>';
     }).join('');
     window.showModal('incidentCaseModal');
@@ -5715,8 +5821,7 @@ window.openIncidentCaseDetail = function(caseKey) {
                 var pathHint = window.getIncidentFilePathHint(c.projectId, inc.EventDate || inc.eventDate, window.getIncidentCaseTitle(inc) || c.caseTitle);
                 list.querySelectorAll('[data-inc-case-files="' + id.replace(/"/g, '\\"') + '"]').forEach(function(el) {
                     var party = el.getAttribute('data-inc-party') || '';
-                    var titles = { vendor: 'ไฟล์หนังสือจากบริษัท', pea: 'ไฟล์หนังสือ กฟภ. → ลูกค้า', customer: 'ไฟล์หนังสือแจ้งความเสียหายจากลูกค้า' };
-                    window.mountCtxFileManager(el, { projectId: c.projectId, category: 'incident', contextId: party ? (id + ':' + party) : id, title: titles[party] || 'ไฟล์แนบ', pathHint: pathHint, canEdit: canEdit, compact: true });
+                    window.mountCtxFileManager(el, { projectId: c.projectId, category: 'incident', contextId: party ? (id + ':' + party) : id, title: 'ไฟล์แนบหนังสือ', pathHint: pathHint, canEdit: canEdit, compact: true });
                 });
                 var rawParties = String(inc.PartyLetters || inc.partyLetters || '').trim();
                 if (rawParties && rawParties !== '{}' && rawParties !== 'null') return;
@@ -5725,7 +5830,7 @@ window.openIncidentCaseDetail = function(caseKey) {
                 window.ctxFileRpc('listProjectFiles', [{ projectId: c.projectId, category: 'incident', contextId: id }, (window.currentUser || {}).username]).then(function(res) {
                     if (!res || !res.files || !res.files.length) return;
                     legacy.classList.remove('hidden');
-                    window.mountCtxFileManager(legacy, { projectId: c.projectId, category: 'incident', contextId: id, title: 'ไฟล์ที่บันทึกไว้ก่อนแยก 3 ทาง', pathHint: pathHint, canEdit: canEdit, compact: true });
+                    window.mountCtxFileManager(legacy, { projectId: c.projectId, category: 'incident', contextId: id, title: 'ไฟล์ที่บันทึกไว้ก่อนแยกตามหนังสือ', pathHint: pathHint, canEdit: canEdit, compact: true });
                 }).catch(function() {});
             });
         }, 40);
@@ -5735,7 +5840,7 @@ window.openIncidentModalForCase = function() {
     var c = window._incidentUi.activeCase;
     if (!c) return;
     window.closeModal('incidentCaseModal');
-    window.openIncidentModal('', c.projectId, c.caseTitle);
+    window.openIncidentModal('', c.projectId, c.caseTitle, c.category, c.categoryLabel);
 };
 window.onIncidentProjectChange = function() { window.onIncidentScopeChange(); window.refreshIncidentCtxFiles(); };
 window.onIncidentFormMetaChange = function() {
@@ -5812,31 +5917,91 @@ window.parseIncidentParties = function(inc) {
     }
     return out;
 };
-window.readIncidentPartyForm = function() {
-    var val = function(id) { var el = document.getElementById(id); return el ? String(el.value || '').trim() : ''; };
-    return {
-        vendor: { letterNo: val('incVendorLetterNo'), letterDate: val('incVendorLetterDate'), detail: val('incVendorDetail') },
-        pea: { letterNo: val('incPeaLetterNo'), letterDate: val('incPeaLetterDate'), detail: '' },
-        customer: { letterNo: val('incCustomerLetterNo'), letterDate: val('incCustomerLetterDate'), detail: '' }
-    };
+window._incLetters = [];
+window._incNewLetterId = function() { return 'L' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5); };
+window.syncIncidentLettersFromDom = function() {
+    window._incLetters.forEach(function(l, i) {
+        ['from', 'to', 'fromName', 'toName', 'letterNo', 'subject', 'detail'].forEach(function(k) {
+            var el = document.getElementById('incL_' + k + '_' + i);
+            if (el) l[k] = String(el.value || '').trim();
+        });
+        var d = document.getElementById('incL_date_' + i);
+        if (d) l.letterDate = String(d.value || '').trim();
+    });
 };
-window.fillIncidentPartyForm = function(parties) {
-    parties = parties || { vendor: {}, pea: {}, customer: {} };
-    var set = function(id, v) { var el = document.getElementById(id); if (el) el.value = v || ''; };
-    set('incVendorLetterNo', parties.vendor.letterNo);
-    set('incVendorDetail', parties.vendor.detail);
-    set('incPeaLetterNo', parties.pea.letterNo);
-    set('incCustomerLetterNo', parties.customer.letterNo);
-    window.initFPAndSetDate('incVendorLetterDate', parties.vendor.letterDate || '');
-    window.initFPAndSetDate('incPeaLetterDate', parties.pea.letterDate || '');
-    window.initFPAndSetDate('incCustomerLetterDate', parties.customer.letterDate || '');
+window.renderIncidentLetters = function() {
+    var wrap = document.getElementById('incLettersWrap');
+    if (!wrap) return;
+    var partyOpts = function(sel) { return window.INCIDENT_PARTIES.map(function(p) { return '<option value="' + p.id + '"' + (p.id === sel ? ' selected' : '') + '>' + window.esc(p.label) + '</option>'; }).join(''); };
+    var cls = 'w-full p-3 border border-slate-200 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 text-sm';
+    var lbl = 'font-bold block mb-1 text-[10px] uppercase';
+    wrap.innerHTML = window._incLetters.map(function(l, i) {
+        var dir = window.incidentLetterDirection(l);
+        return '<div class="rounded-2xl border border-slate-200 dark:border-slate-600 bg-slate-50/70 dark:bg-slate-900/30 p-4 space-y-3">' +
+            '<div class="flex items-center justify-between gap-2"><span class="text-xs font-black text-slate-700 dark:text-slate-200">หนังสือฉบับที่ ' + (i + 1) + ' <span class="ml-1 text-[10px] font-black px-2 py-0.5 rounded-lg ' + dir.cls + '">' + window.esc(dir.label) + '</span></span>' +
+            '<button type="button" onclick="window.removeIncidentLetter(' + i + ')" class="auth-disablable text-xs text-rose-500 font-bold px-2 py-1 rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-trash mr-1"></i>ลบ</button></div>' +
+            '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
+            '<div><label class="' + lbl + '">จาก</label><select id="incL_from_' + i + '" onchange="window.onIncidentLetterPartyChange()" class="' + cls + ' font-bold">' + partyOpts(l.from) + '</select>' +
+            '<input type="text" id="incL_fromName_' + i + '" maxlength="120" value="' + window.esc(l.fromName || '') + '" placeholder="ชื่อหน่วยงาน/บริษัท" class="' + cls + ' mt-2' + (l.from === 'other' ? '' : ' hidden') + '"></div>' +
+            '<div><label class="' + lbl + '">ถึง</label><select id="incL_to_' + i + '" onchange="window.onIncidentLetterPartyChange()" class="' + cls + ' font-bold">' + partyOpts(l.to) + '</select>' +
+            '<input type="text" id="incL_toName_' + i + '" maxlength="120" value="' + window.esc(l.toName || '') + '" placeholder="ชื่อหน่วยงาน/บริษัท" class="' + cls + ' mt-2' + (l.to === 'other' ? '' : ' hidden') + '"></div></div>' +
+            '<div class="grid grid-cols-1 md:grid-cols-2 gap-3">' +
+            '<div><label class="' + lbl + '">เลขที่หนังสือ</label><input type="text" id="incL_letterNo_' + i + '" maxlength="120" value="' + window.esc(l.letterNo || '') + '" class="' + cls + '"></div>' +
+            '<div><label class="' + lbl + '">วันที่หนังสือ</label><input type="text" id="incL_date_' + i + '" class="date-th ' + cls + '"></div></div>' +
+            '<div><label class="' + lbl + '">เรื่อง</label><input type="text" id="incL_subject_' + i + '" maxlength="300" value="' + window.esc(l.subject || '') + '" placeholder="เช่น แจ้งเหตุขัดข้อง, ขอเปลี่ยนผู้ถือสัญญา" class="' + cls + '"></div>' +
+            '<div><label class="' + lbl + '">รายละเอียด / สรุปเนื้อหา</label><textarea id="incL_detail_' + i + '" rows="2" maxlength="4000" class="' + cls + '">' + window.esc(l.detail || '') + '</textarea></div>' +
+            '<div id="incLetterFiles_' + i + '"></div></div>';
+    }).join('') || '<p class="text-xs text-slate-400 py-2">ยังไม่มีหนังสือ — กด "เพิ่มหนังสือ" เมื่อมีหนังสือรับ/ส่งที่เกี่ยวข้องกับเหตุการณ์นี้</p>';
+    window._incLetters.forEach(function(l, i) { window.initFPAndSetDate('incL_date_' + i, l.letterDate || ''); });
+    var cnt = document.getElementById('incLettersCount');
+    if (cnt) cnt.textContent = window._incLetters.length + ' ฉบับ';
+    window.refreshIncidentCtxFiles();
+};
+window.addIncidentLetter = function() {
+    window.syncIncidentLettersFromDom();
+    var prev = window._incLetters[window._incLetters.length - 1];
+    var l = prev ? { id: window._incNewLetterId(), from: prev.to, to: prev.from, fromName: prev.toName, toName: prev.fromName, letterNo: '', letterDate: '', subject: '', detail: '' }
+        : { id: window._incNewLetterId(), from: 'company', to: 'pea', fromName: '', toName: '', letterNo: '', letterDate: '', subject: '', detail: '' };
+    window._incLetters.push(l);
+    window.renderIncidentLetters();
+    var wrap = document.getElementById('incLettersWrap');
+    if (wrap && wrap.lastElementChild && wrap.lastElementChild.scrollIntoView) wrap.lastElementChild.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+};
+window.removeIncidentLetter = function(i) {
+    window.syncIncidentLettersFromDom();
+    var l = window._incLetters[i];
+    var filled = l && (l.letterNo || l.subject || l.detail || l.letterDate);
+    var doIt = function() { window._incLetters.splice(i, 1); window.renderIncidentLetters(); };
+    if (!filled) return doIt();
+    Swal.fire({ title: 'ลบหนังสือฉบับนี้?', text: 'ไฟล์แนบของฉบับนี้ที่อัปโหลดไว้แล้วจะไม่แสดงในรายการอีก', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30' }).then(function(r) { if (r.isConfirmed) doIt(); });
+};
+window.onIncidentLetterPartyChange = function() { window.syncIncidentLettersFromDom(); window.renderIncidentLetters(); };
+window.collectIncidentLetters = function() {
+    window.syncIncidentLettersFromDom();
+    return window._incLetters.filter(function(l) { return !!(l.letterNo || l.letterDate || l.subject || l.detail); }).map(function(l) {
+        return { id: l.id, from: l.from, to: l.to, fromName: l.from === 'other' ? l.fromName : '', toName: l.to === 'other' ? l.toName : '', letterNo: l.letterNo, letterDate: l.letterDate, subject: l.subject, detail: l.detail };
+    });
+};
+window.renderIncidentCategoryChips = function() {
+    var box = document.getElementById('incCategoryChips');
+    if (!box) return;
+    var cur = (document.getElementById('incCategory') || {}).value || 'problem';
+    box.innerHTML = window.INCIDENT_CATEGORIES.map(function(c) {
+        var on = c.id === cur;
+        return '<button type="button" onclick="window.setIncidentCategory(\'' + c.id + '\')" class="auth-disablable inline-flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition ' + (on ? 'bg-violet-600 text-white border-violet-600 shadow' : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-700') + '"><i class="fa-solid ' + c.icon + '"></i>' + window.esc(c.label) + '</button>';
+    }).join('');
+};
+window.setIncidentCategory = function(id, label) {
+    var meta = window.getIncidentCategoryMeta(id);
+    var hid = document.getElementById('incCategory'); if (hid) hid.value = meta.id;
+    var lab = document.getElementById('incCategoryLabel');
+    if (lab) { lab.classList.toggle('hidden', meta.id !== 'other'); if (label !== undefined) lab.value = label || ''; }
+    var tl = document.getElementById('incTitleLabelText'); if (tl) tl.textContent = meta.titleLabel;
+    var dl = document.getElementById('incTitleHints');
+    if (dl) dl.innerHTML = (meta.hints || []).map(function(h) { return '<option value="' + window.esc(h) + '"></option>'; }).join('');
+    window.renderIncidentCategoryChips();
 };
 window.refreshIncidentCtxFiles = function() {
-    var slots = [
-        { mount: 'incVendorFilesMount', suffix: ':vendor', title: 'ไฟล์หนังสือจากบริษัท' },
-        { mount: 'incPeaFilesMount', suffix: ':pea', title: 'ไฟล์หนังสือ กฟภ. → ลูกค้า' },
-        { mount: 'incCustomerFilesMount', suffix: ':customer', title: 'ไฟล์หนังสือแจ้งความเสียหายจากลูกค้า' }
-    ];
     var pid = (document.getElementById('incProjectId') || {}).value;
     var rowId = (document.getElementById('incEditId') || {}).value;
     var p = (allData.projects || []).find(function(x) { return String(x.ID) === String(pid); });
@@ -5844,34 +6009,24 @@ window.refreshIncidentCtxFiles = function() {
     var caseTitle = String((document.getElementById('incCaseTitle') || {}).value || (document.getElementById('incTitle') || {}).value || '').trim();
     var pathHint = window.getIncidentFilePathHint(pid, eventDate, caseTitle);
     var persisted = rowId && window.isIncidentRecordPersisted(rowId);
-    slots.forEach(function(slot) {
-        var mount = document.getElementById(slot.mount);
+    (window._incLetters || []).forEach(function(l, i) {
+        var mount = document.getElementById('incLetterFiles_' + i);
         if (!mount) return;
         mount.innerHTML = '';
         if (!window.supportsProjectFiles()) return;
-        if (!pid) {
-            mount.innerHTML = '<p class="text-[10px] text-slate-400">เลือกไซต์ก่อน แล้วจึงอัปโหลดไฟล์ของช่องนี้</p>';
-            return;
-        }
-        if (!persisted) {
-            mount.innerHTML = '<p class="text-[10px] text-amber-700 dark:text-amber-300 font-bold">กดบันทึกก่อน แล้วอัปโหลดไฟล์ช่องนี้ได้ · ' + window.esc(pathHint) + '</p>';
-            return;
-        }
+        if (!pid) { mount.innerHTML = '<p class="text-[10px] text-slate-400">เลือกโครงการก่อน แล้วจึงอัปโหลดไฟล์ของฉบับนี้</p>'; return; }
+        if (!persisted) { mount.innerHTML = '<p class="text-[10px] text-amber-700 dark:text-amber-300 font-bold">กดบันทึกก่อน แล้วอัปโหลดไฟล์แนบของฉบับนี้ได้ · ' + window.esc(pathHint) + '</p>'; return; }
         window.mountCtxFileManager(mount, {
-            projectId: pid,
-            category: 'incident',
-            contextId: rowId + slot.suffix,
-            title: slot.title,
-            pathHint: pathHint + ' / ' + slot.title,
-            canEdit: p && window.checkAccess(window.projectDeptId(p)),
-            compact: true
+            projectId: pid, category: 'incident', contextId: rowId + ':' + l.id,
+            title: 'ไฟล์แนบหนังสือฉบับที่ ' + (i + 1), pathHint: pathHint + ' / หนังสือ ' + (l.letterNo || (i + 1)),
+            canEdit: p && window.checkAccess(window.projectDeptId(p)), compact: true
         });
     });
 };
-window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
+window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle, presetCategory, presetCategoryLabel) {
     if (!window.isAuthenticatedUser()) return Swal.fire('กรุณาเข้าสู่ระบบ', '', 'warning');
     editId = editId || ''; var isEdit = !!editId;
-    document.getElementById('incModalTitle').innerHTML = '<i class="fa-solid fa-file-circle-exclamation text-violet-500 mr-2"></i>' + (isEdit ? 'แก้ไขเหตุการณ์ไซต์งาน' : 'เพิ่มเหตุการณ์ไซต์งาน');
+    document.getElementById('incModalTitle').innerHTML = '<i class="fa-solid fa-file-circle-exclamation text-violet-500 mr-2"></i>' + (isEdit ? 'แก้ไขข้อมูลเหตุการณ์ตลอดอายุสัญญา' : 'ข้อมูลเหตุการณ์ตลอดอายุสัญญา');
     document.getElementById('incEditId').value = isEdit ? editId : window.newDraftContextId('INC');
     var extraFiles = document.getElementById('incExtraFiles'); if (extraFiles) extraFiles.innerHTML = '';
     window.initIncProjectCombobox();
@@ -5880,7 +6035,8 @@ window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
     document.getElementById('incTitle').value = presetCaseTitle || '';
     document.getElementById('incCaseTitle').value = presetCaseTitle || '';
     document.getElementById('incDescription').value = ''; document.getElementById('incRecorder').value = window.getLastRecorderName();
-    window.fillIncidentPartyForm(null);
+    window.setIncidentCategory(presetCategory || 'problem', presetCategoryLabel || '');
+    window._incLetters = [{ id: window._incNewLetterId(), from: 'company', to: 'pea', fromName: '', toName: '', letterNo: '', letterDate: '', subject: '', detail: '' }];
     var scopeSite = document.querySelector('input[name="incScopeType"][value="site"]'); if (scopeSite) scopeSite.checked = true;
     window.initFPAndSetDate('incEventDate', '');
     window.setIncProjectComboboxValue('');
@@ -5894,7 +6050,8 @@ window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
             document.getElementById('incCaseTitle').value = window.getIncidentCaseTitle(inc);
             document.getElementById('incDescription').value = inc.Description || inc.description || ''; document.getElementById('incRecorder').value = inc.RecorderName || inc.recorderName || '';
             window.initFPAndSetDate('incEventDate', inc.EventDate || inc.eventDate);
-            window.fillIncidentPartyForm(window.parseIncidentParties(inc));
+            window.setIncidentCategory(window.getIncidentCategoryId(inc), inc.CategoryLabel || inc.categoryLabel || '');
+            window._incLetters = window.getIncidentLetters(inc);
             var scopeEl = document.querySelector('input[name="incScopeType"][value="' + ((inc.ScopeType || inc.scopeType) === 'phase' ? 'phase' : 'site') + '"]'); if (scopeEl) scopeEl.checked = true;
             try { JSON.parse(inc.Files || inc.files || '[]').forEach(function(f) { window.addExistingFileUI('incExtraFiles', f); }); } catch (e) {}
             if (!window._incidentUi.persistedIds) window._incidentUi.persistedIds = {};
@@ -5920,7 +6077,7 @@ window.openIncidentModal = function(editId, presetProjectId, presetCaseTitle) {
             };
             edEl._flatpickr.config.onChange = [baseOnChange];
         }
-        window.refreshIncidentCtxFiles();
+        window.renderIncidentLetters();
     }, 50);
 };
 window.handleSaveIncident = function(e) {
@@ -5936,17 +6093,13 @@ window.handleSaveIncident = function(e) {
     var scopeType = window.shouldShowIncidentScope(p) ? ((document.querySelector('input[name="incScopeType"]:checked') || {}).value || 'site') : 'site';
     var scopePayload = window.buildIncidentScopePayload(p, scopeType);
     var urlFiles = window.processUrlLinksOnly('incExtraFiles'); if (urlFiles === null) return;
-    var parties = window.readIncidentPartyForm();
-    var filledSlots = ['vendor', 'pea', 'customer'].filter(function(k) {
-        var s = parties[k] || {};
-        return !!(String(s.letterNo || '').trim() || String(s.letterDate || '').trim() || String(s.detail || '').trim());
-    });
-    var eventType = (document.getElementById('incEventType') || {}).value || 'site_bundle';
-    if (filledSlots.length > 1) eventType = 'site_bundle';
-    else if (filledSlots.length === 1) eventType = filledSlots[0] === 'vendor' ? 'vendor_report' : (filledSlots[0] === 'pea' ? 'pea_to_customer' : 'customer_to_pea');
-    var typeMeta = window.getIncidentEventTypeMeta(eventType);
-    var firstNo = (parties.vendor.letterNo || parties.pea.letterNo || parties.customer.letterNo || '');
-    var letterTitle = typeMeta.label + (firstNo ? (' · ' + firstNo) : '');
+    var letters = window.collectIncidentLetters();
+    var category = (document.getElementById('incCategory') || {}).value || 'problem';
+    var categoryLabel = category === 'other' ? String((document.getElementById('incCategoryLabel') || {}).value || '').trim() : '';
+    var flowOf = function(l) { return (l.from === 'company' && l.to === 'pea') ? 'vendor_report' : (l.from === 'pea' && l.to === 'customer') ? 'pea_to_customer' : (l.from === 'customer' && l.to === 'pea') ? 'customer_to_pea' : (l.from === 'pea' && l.to === 'pea') ? 'pea_internal' : 'other'; };
+    var eventType = letters.length > 1 ? 'site_bundle' : (letters.length === 1 ? flowOf(letters[0]) : 'other');
+    var firstNo = (letters.filter(function(l) { return l.letterNo; })[0] || {}).letterNo || '';
+    var firstDate = (letters.filter(function(l) { return l.letterDate; })[0] || {}).letterDate || '';
     var rowId = document.getElementById('incEditId').value;
     var wasNew = !window.isIncidentRecordPersisted(rowId);
     var reopenCaseKey = (!wasNew && window._incidentUi.activeCaseKey) ? window.getIncidentCaseKey({ ProjectID: pid, CaseTitle: caseTitle }) : '';
@@ -5960,7 +6113,7 @@ window.handleSaveIncident = function(e) {
                 window.showToast('บันทึกสำเร็จ — อัปโหลดไฟล์ได้ด้านล่าง');
                 window._incidentUi.afterRender = function() { window.refreshIncidentCtxFiles(); };
                 window.renderIncidentLog();
-                var mount = document.getElementById('incVendorFilesMount');
+                var mount = document.getElementById('incLettersWrap');
                 if (mount) try { mount.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
             } else {
                 window.showToast('บันทึกสำเร็จ');
@@ -5969,7 +6122,7 @@ window.handleSaveIncident = function(e) {
                 window.renderIncidentLog();
             }
         });
-    }).withFailureHandler(function(err) { Swal.close(); Swal.fire('ผิดพลาด', String(err), 'error'); }).saveProjectIncident({ id: rowId, projectId: pid, scopeType: scopePayload.scopeType, scopeKey: scopePayload.scopeKey, targetProjectIds: scopePayload.targetProjectIds, eventType: eventType, eventDate: eventDate, letterDate: parties.vendor.letterDate || parties.pea.letterDate || parties.customer.letterDate || '', letterNo: firstNo, caseTitle: caseTitle, title: letterTitle || caseTitle, description: document.getElementById('incDescription').value, recorderName: window.rememberRecorderName((document.getElementById('incRecorder') || {}).value || ''), status: document.getElementById('incStatus').value || 'open', files: urlFiles || [], partyLetters: parties }, window.currentUser.username);
+    }).withFailureHandler(function(err) { Swal.close(); Swal.fire('ผิดพลาด', String(err), 'error'); }).saveProjectIncident({ id: rowId, projectId: pid, scopeType: scopePayload.scopeType, scopeKey: scopePayload.scopeKey, targetProjectIds: scopePayload.targetProjectIds, eventType: eventType, eventDate: eventDate, letterDate: firstDate, letterNo: firstNo, caseTitle: caseTitle, title: caseTitle, category: category, categoryLabel: categoryLabel, description: document.getElementById('incDescription').value, recorderName: window.rememberRecorderName((document.getElementById('incRecorder') || {}).value || ''), status: document.getElementById('incStatus').value || 'open', files: urlFiles || [], partyLetters: { letters: letters } }, window.currentUser.username);
 };
 window.deleteIncidentRecord = function(id) {
     Swal.fire({ title: 'ลบรายการนี้?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30' }).then(function(r) {
@@ -5992,9 +6145,12 @@ window.exportIncidentLogExcel = function() {
         if (typeof XLSX === 'undefined') return Swal.fire('ข้อผิดพลาด', 'โหลดเครื่องมือ Excel ยังไม่เสร็จ', 'error');
         var projMap = {}; (allData.projects || []).forEach(function(p) { projMap[String(p.ID || p.id)] = p; });
         var rows = items.map(function(inc) {
-            var p = projMap[String(inc.ProjectID || inc.projectId || '')], typeMeta = window.getIncidentEventTypeMeta(inc.EventType || inc.eventType);
-            var parties = window.parseIncidentParties(inc);
-            return { 'โครงการ': window.getIncidentProjectLabel(p), 'ชื่อเรื่องที่มีปัญหา': window.getIncidentCaseTitle(inc), 'ทิศทาง': typeMeta.label, 'วันที่เกิดเหตุ': window.formatDateTH(inc.EventDate || inc.eventDate), 'เลขที่หนังสือบริษัท': parties.vendor.letterNo, 'วันที่หนังสือบริษัท': window.formatDateTH(parties.vendor.letterDate), 'รายละเอียดบริษัท': parties.vendor.detail, 'เลขที่หนังสือ กฟภ.': parties.pea.letterNo, 'วันที่หนังสือ กฟภ.': window.formatDateTH(parties.pea.letterDate), 'เลขที่หนังสือลูกค้า': parties.customer.letterNo, 'วันที่หนังสือลูกค้า': window.formatDateTH(parties.customer.letterDate), 'รายละเอียด': inc.Description || inc.description || '', 'สถานะ': window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '', 'ขอบเขต': (inc.ScopeType || inc.scopeType) === 'phase' ? 'ทั้งเฟส' : 'รายสถานที่', 'ผู้บันทึก': inc.UpdatedBy || inc.updatedBy || '' };
+            var p = projMap[String(inc.ProjectID || inc.projectId || '')];
+            var letters = window.getIncidentLetters(inc), sum = window.summarizeIncidentLetters([inc]);
+            var lines = letters.map(function(l, i) {
+                return (i + 1) + '. [' + window.incidentLetterDirection(l).label + '] ' + window.incidentPartyShort(l.from, l.fromName) + ' → ' + window.incidentPartyShort(l.to, l.toName) + ' · เลขที่ ' + (l.letterNo || '-') + ' · ' + (window.formatDateTH(l.letterDate) || '-') + (l.subject ? ' · ' + l.subject : '');
+            });
+            return { 'โครงการ': window.getIncidentProjectLabel(p), 'ประเภทเหตุการณ์': window.getIncidentCategoryText(inc), 'ชื่อเหตุการณ์/เรื่อง': window.getIncidentCaseTitle(inc), 'วันที่เกิดเหตุ': window.formatDateTH(inc.EventDate || inc.eventDate), 'สถานะ': window.INCIDENT_STATUS_LABELS[inc.Status || inc.status] || '', 'จำนวนหนังสือ': sum.total, 'รับ (กฟภ.)': sum.in, 'ส่ง (กฟภ.)': sum.out, 'อื่น ๆ': sum.other, 'รายการหนังสือ': lines.join('\n'), 'รายละเอียด': inc.Description || inc.description || '', 'ขอบเขต': (inc.ScopeType || inc.scopeType) === 'phase' ? 'ทั้งเฟส' : 'รายสถานที่', 'ผู้บันทึก': inc.RecorderName || inc.recorderName || inc.UpdatedBy || inc.updatedBy || '' };
         });
         var wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows), 'เหตุการณ์');
         XLSX.writeFile(wb, 'PEA_Incidents_' + new Date().toISOString().slice(0, 10) + '.xlsx');
@@ -6681,8 +6837,8 @@ window.exportIncidentLogExcel = function() {
       var keyEsc = window.esc(c.key).replace(/'/g, "\\'");
       var badge = window.incLocBadge(c.items[0] || {}, c.project);
       return '<button type="button" onclick="window.openIncidentCaseDetail(\'' + keyEsc + '\')" class="w-full text-left rounded-xl border border-slate-200 dark:border-slate-600 bg-white dark:bg-slate-900/40 hover:border-royal-400 hover:bg-royal-50/40 dark:hover:bg-slate-700/40 px-4 py-3 transition shadow-sm">' +
-        '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><p class="font-bold text-sm text-royal-900 dark:text-white truncate">' + window.esc(c.caseTitle) + '</p>' +
-        '<p class="text-[11px] text-slate-500 mt-1">' + window.esc(window.formatDateTH(c.latestDate) || '') + ' · ' + c.items.length + ' เหตุการณ์ · ' + window.esc(window.incidentPartySummary(c.items[0])) + (badge ? ' · ' + badge : '') + '</p></div>' +
+        '<div class="flex items-start justify-between gap-3"><div class="min-w-0"><div class="flex items-center gap-2 min-w-0"><span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded-lg ' + window.getIncidentCategoryMeta(c.category).badge + '"><i class="fa-solid ' + window.getIncidentCategoryMeta(c.category).icon + ' mr-1"></i>' + window.esc(window.getIncidentCategoryText({ Category: c.category, CategoryLabel: c.categoryLabel })) + '</span><p class="font-bold text-sm text-royal-900 dark:text-white truncate">' + window.esc(c.caseTitle) + '</p></div>' +
+        '<p class="text-[11px] text-slate-500 mt-1">' + window.esc(window.formatDateTH(c.latestDate) || '') + ' · ' + c.items.length + ' รอบ · ' + window.esc(window.incidentLettersSummaryText(window.summarizeIncidentLetters(c.items))) + (badge ? ' · ' + badge : '') + '</p></div>' +
         '<div class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">' + window.esc(statusLabel) + '</span><i class="fa-solid fa-chevron-right text-slate-400 text-xs"></i></div></div></button>';
     };
     window._renderIncidentTimelineGrouped = function(listEl) {
@@ -6692,19 +6848,19 @@ window.exportIncidentLogExcel = function() {
       var projMap = window.incProjMap();
       var all = items.slice().sort(function(a, b) { return String(b.EventDate || b.eventDate || '').localeCompare(String(a.EventDate || a.eventDate || '')); });
       var firstD = String(all[all.length - 1].EventDate || all[all.length - 1].eventDate || ''), lastD = String(all[0].EventDate || all[0].eventDate || '');
-      var summary = '<div class="text-xs font-bold text-slate-500 dark:text-slate-400"><i class="fa-regular fa-calendar"></i> ตลอดสัญญา: ' + window.esc(window.formatDateTH(firstD) || '—') + ' – ' + window.esc(window.formatDateTH(lastD) || '—') + ' · ' + all.length + ' หนังสือ' + (ui.total > items.length ? ' (หน้านี้ ' + items.length + ' จากทั้งหมด ' + ui.total + ')' : '') + '</div>';
+      var summary = '<div class="text-xs font-bold text-slate-500 dark:text-slate-400"><i class="fa-regular fa-calendar"></i> ตลอดสัญญา: ' + window.esc(window.formatDateTH(firstD) || '—') + ' – ' + window.esc(window.formatDateTH(lastD) || '—') + ' · ' + all.length + ' รอบเหตุการณ์ · ' + window.incidentLettersSummaryText(window.summarizeIncidentLetters(all)) + (ui.total > items.length ? ' (หน้านี้ ' + items.length + ' จากทั้งหมด ' + ui.total + ')' : '') + '</div>';
       if (ui.viewMode === 'timeline') {
         var html = '', curY = null, yrCount = {};
         all.forEach(function(inc) { var y = window.incYearBE(inc); yrCount[y] = (yrCount[y] || 0) + 1; });
         all.forEach(function(inc) {
           var y = window.incYearBE(inc);
-          if (y !== curY) { curY = y; html += '<div class="inc-tl-year">พ.ศ. ' + (y || '—') + ' · ' + yrCount[y] + ' หนังสือ</div>'; }
+          if (y !== curY) { curY = y; html += '<div class="inc-tl-year">พ.ศ. ' + (y || '—') + ' · ' + yrCount[y] + ' รอบ</div>'; }
           var p = projMap[String(inc.ProjectID || inc.projectId || '')];
           var meta = window.getIncidentEventTypeMeta(inc.EventType || inc.eventType);
           var st = window.INCIDENT_STATUS_LABELS[String(inc.Status || inc.status || 'open')] || '';
           var keyEsc = window.esc(window.getIncidentCaseKey(inc)).replace(/'/g, "\\'");
           html += '<button type="button" class="inc-tl-row" onclick="window.openIncidentCaseDetail(\'' + keyEsc + '\')"><span class="text-xs font-bold">' + window.esc(window.formatDateTH(inc.EventDate || inc.eventDate) || '—') + '</span>' +
-            '<span class="min-w-0"><span class="block font-bold text-sm truncate">' + window.esc(window.getIncidentCaseTitle(inc)) + '</span><span class="block text-[11px] text-slate-500 mt-0.5"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg ' + meta.badge + '">' + window.esc(meta.label) + '</span> ' + window.esc(window.incidentPartySummary(inc)) + ' ' + window.incLocBadge(inc, p) + (window.incIsNW(p) ? '' : ' <span class="text-slate-400">' + window.esc(window.getIncidentProjectLabel(p)) + '</span>') + '</span></span>' +
+            '<span class="min-w-0"><span class="block font-bold text-sm truncate">' + window.esc(window.getIncidentCaseTitle(inc)) + '</span><span class="block text-[11px] text-slate-500 mt-0.5"><span class="text-[10px] font-bold px-1.5 py-0.5 rounded-lg ' + window.getIncidentCategoryMeta(window.getIncidentCategoryId(inc)).badge + '">' + window.esc(window.getIncidentCategoryText(inc)) + '</span> ' + window.esc(window.incidentPartySummary(inc)) + ' ' + window.incLocBadge(inc, p) + (window.incIsNW(p) ? '' : ' <span class="text-slate-400">' + window.esc(window.getIncidentProjectLabel(p)) + '</span>') + '</span></span>' +
             '<span class="text-[10px] font-bold px-2 py-0.5 rounded-lg bg-slate-100 text-slate-600">' + window.esc(st) + '</span></button>';
         });
         listEl.innerHTML = summary + '<div class="flex flex-col gap-2 mt-2">' + html + '</div>';
@@ -6727,7 +6883,7 @@ window.exportIncidentLogExcel = function() {
         var g = groups[gk], expanded = ui.expanded[gk] !== false;
         var yrs = Object.keys(g.years).sort(function(a, b) { return b - a; }).map(function(y) { return '<span class="inc-yr">' + (y > 0 ? y : '—') + ' · ' + g.years[y] + '</span>'; }).join('');
         var cards = expanded ? '<div class="p-3 flex flex-col gap-2">' + g.cases.map(function(c) { return window._renderIncidentCaseCardHtml(c); }).join('') + '</div>' : '';
-        return '<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm"><button type="button" onclick="window.toggleIncidentGroup(\'' + window.esc(gk).replace(/'/g, "\\'") + '\')" class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 dark:bg-slate-900/50 text-left"><span class="font-bold text-sm min-w-0"><i class="fa-solid ' + (expanded ? 'fa-chevron-down' : 'fa-chevron-right') + ' text-slate-400 mr-2"></i>' + label(g) + '<span class="block mt-1" style="font-weight:600">' + yrs + '</span></span><span class="text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg shrink-0">' + g.cases.length + ' เรื่อง</span></button>' + cards + '</div>';
+        return '<div class="rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 overflow-hidden shadow-sm"><button type="button" onclick="window.toggleIncidentGroup(\'' + window.esc(gk).replace(/'/g, "\\'") + '\')" class="w-full flex items-center justify-between gap-3 px-4 py-3 bg-slate-50 dark:bg-slate-900/50 text-left"><span class="font-bold text-sm min-w-0"><i class="fa-solid ' + (expanded ? 'fa-chevron-down' : 'fa-chevron-right') + ' text-slate-400 mr-2"></i>' + label(g) + '<span class="block mt-1" style="font-weight:600">' + yrs + '</span></span><span class="flex items-center gap-2 shrink-0"><span class="text-[10px] font-bold text-slate-500 hidden sm:inline">' + window.incidentLettersSummaryText(window.summarizeIncidentLetters([].concat.apply([], g.cases.map(function(c) { return c.items; })))) + '</span><span class="text-[10px] font-bold text-violet-600 bg-violet-50 px-2 py-1 rounded-lg">' + g.cases.length + ' เรื่อง</span></span></button>' + cards + '</div>';
       }).join('');
     };
 
