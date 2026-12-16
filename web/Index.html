@@ -1765,9 +1765,21 @@
           <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-sm pointer-events-none"></i>
           <input type="text" id="mwnmSearch" oninput="window.filterMaintNwManage()" placeholder="ค้นหาชื่อสาขา, เขต..." class="w-full pl-9 pr-4 py-2.5 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm outline-none focus:ring-2 focus:ring-royal-500 dark:text-white">
         </div>
+        <select id="mwnmRegion" onchange="window.filterMaintNwManage()" class="py-2.5 px-3 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm dark:text-white"><option value="">ทุกภาค/เขต</option></select>
+        <select id="mwnmStatus" onchange="window.filterMaintNwManage()" class="py-2.5 px-3 bg-white dark:bg-slate-700 border border-slate-200 dark:border-slate-600 rounded-xl text-sm dark:text-white">
+          <option value="todo">ยังไม่ครบรอบ</option><option value="all">ทั้งหมด</option><option value="done">ครบรอบแล้ว</option></select>
+        <label class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5 whitespace-nowrap"><input type="checkbox" id="mwnmMine" onchange="window.filterMaintNwManage()" checked> เฉพาะที่ฉันแก้ไขได้</label>
         <p id="mwnmCount" class="text-xs font-bold text-slate-500 dark:text-slate-400 whitespace-nowrap"></p>
       </div>
       <div id="mwnmList" class="flex-1 min-h-0 overflow-y-auto px-2 md:px-4 py-2"></div>
+      <div id="mwnmBulkBar" class="shrink-0 px-4 md:px-6 py-3 border-t border-slate-200 dark:border-slate-700 bg-royal-50/70 dark:bg-royal-900/20 flex flex-wrap items-end gap-3">
+        <div class="text-sm font-black text-royal-800 dark:text-royal-300 min-w-[9rem]">เลือกแล้ว <span id="mwnmSelCount">0</span> สาขา</div>
+        <div><label class="text-[10px] font-bold text-slate-500 block mb-1">วันล้างแผง (ใช้กับที่เลือก)</label><input type="date" id="mwnmBulkDate" class="p-2 rounded-lg border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"></div>
+        <button type="button" onclick="window.mwnmApplyDate()" class="px-3 py-2 rounded-lg text-xs font-bold bg-white dark:bg-slate-700 border border-royal-300 text-royal-700 dark:text-royal-300 hover:bg-royal-50 transition"><i class="fa-solid fa-arrow-down-short-wide mr-1"></i>ใส่วันที่ให้ที่เลือก</button>
+        <div class="flex-1 min-w-[10rem]"><label class="text-[10px] font-bold text-slate-500 block mb-1">หมายเหตุ (ไม่บังคับ)</label><input type="text" id="mwnmBulkRemark" maxlength="500" class="w-full p-2 rounded-lg border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"></div>
+        <div><label class="text-[10px] font-bold text-slate-500 block mb-1">ผู้บันทึก <span class="text-rose-500">*</span></label><input type="text" id="mwnmRecorder" maxlength="120" class="p-2 rounded-lg border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm w-40"></div>
+        <button type="button" id="mwnmSaveBtn" onclick="window.mwnmSaveBulk()" class="btn-gold px-5 py-2.5 rounded-xl text-sm font-bold shadow-md"><i class="fa-solid fa-floppy-disk mr-1"></i>บันทึกที่เลือก</button>
+      </div>
     </div>
   </div>
 

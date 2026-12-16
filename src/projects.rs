@@ -59,6 +59,10 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
             let conn = ctx.db()?;
             update_maintenance_visit(ctx, &conn, &arg_map(args, 0))
         })(),
+        "bulkUpdateMaintenanceVisits" => (|| {
+            let conn = ctx.db()?;
+            bulk_update_maintenance_visits(ctx, &conn, &arg_map(args, 0))
+        })(),
         "deleteMaintenanceVisit" => (|| {
             let conn = ctx.db()?;
             delete_maintenance_visit(ctx, &conn, &arg_str(args, 0), &arg_str(args, 1), &arg_str(args, 2), &arg_str(args, 3))
@@ -889,6 +893,53 @@ fn deny_if_not_dept_editor(conn: &Connection, user: &crate::state::UserRecord, p
         }
     }
     Ok(None)
+}
+
+/// บันทึกวันบำรุงรักษาหลายสาขาพร้อมกัน (Nationwide) — แต่ละสาขาผ่านกฎเดียวกับ update_maintenance_visit
+/// (สิทธิ์ตามแผนก, ตรวจวันซ้ำ) บันทึกได้บางส่วน: สาขาที่ไม่ผ่านจะถูกรายงานใน `failed`
+pub fn bulk_update_maintenance_visits(ctx: &Ctx, conn: &Connection, data: &JMap) -> Res {
+    let items: Vec<Value> = match data.get("items") {
+        Some(Value::Array(a)) => a.clone(),
+        _ => vec![],
+    };
+    if items.is_empty() {
+        return Ok(denied("ไม่มีรายการที่เลือก"));
+    }
+    if items.len() > 1000 {
+        return Ok(denied("เลือกได้ครั้งละไม่เกิน 1000 สาขา"));
+    }
+    let top = |k: &str| data.get(k).map(to_string).unwrap_or_default();
+    let mut saved = 0usize;
+    let mut failed: Vec<Value> = vec![];
+    for it in items {
+        let Some(o) = it.as_object() else { continue };
+        let og = |k: &str| o.get(k).map(to_string).unwrap_or_default();
+        let pid = og("projectId").trim().to_string();
+        let actual = og("actualDate").trim().to_string();
+        if pid.is_empty() {
+            continue;
+        }
+        let mut m = JMap::new();
+        m.insert("projectId".into(), json!(pid));
+        m.insert("targetProjectIds".into(), json!([pid]));
+        m.insert("visitNo".into(), json!(og("visitNo")));
+        m.insert("scheduledDate".into(), json!(if og("scheduledDate").trim().is_empty() { actual.clone() } else { og("scheduledDate") }));
+        m.insert("actualDate".into(), json!(actual));
+        m.insert("actualDateStart".into(), json!(og("actualDateStart")));
+        m.insert("remarks".into(), json!(if og("remarks").is_empty() { top("remarks") } else { og("remarks") }));
+        m.insert("recorderName".into(), json!(top("recorderName")));
+        m.insert("cycleMatched".into(), json!(""));
+        m.insert("files".into(), json!([]));
+        m.insert("userName".into(), json!(top("userName")));
+        match update_maintenance_visit(ctx, conn, &m) {
+            Ok(v) if to_string(&v["status"]) == "error" => {
+                failed.push(json!({"projectId": pid, "message": to_string(&v["message"])}));
+            }
+            Ok(_) => saved += 1,
+            Err(e) => failed.push(json!({"projectId": pid, "message": format!("{}", e)})),
+        }
+    }
+    Ok(json!({"status": "success", "saved": saved, "failed": failed}))
 }
 
 pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Res {

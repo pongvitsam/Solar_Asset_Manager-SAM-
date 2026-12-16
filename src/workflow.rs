@@ -178,6 +178,10 @@ pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str)
     }
     upsert_maint_workflow_step(conn, &wf_id, step_no, &letter_no, &step_date, "", &files, &step_date_start, user_name)?;
     if has_remark_key { set_maint_workflow_step_remark(conn, &wf_id, step_no, &remark, user_name)?; }
+    let sched_in = to_string(g("scheduledDate")).trim().to_string();
+    if step_no == 3 && !sched_in.is_empty() {
+        conn.execute("UPDATE maint_workflow SET scheduled_date=? WHERE workflow_id=?", params![sched_in, wf_id])?;
+    }
     let next_step = to_int(g("nextStep"));
     if (1..=5).contains(&next_step) {
         conn.execute("UPDATE maint_workflow SET current_step=? WHERE workflow_id=?", params![next_step, wf_id])?;
@@ -226,22 +230,9 @@ pub fn complete_maint_workflow(ctx: &Ctx, conn: &Connection, data: &JMap, user_n
     let Some((dept, status, target_ids, visit_no, mut sched)) = row else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
     if status != "in_progress" { return Ok(denied("workflow นี้ปิดแล้ว")); }
-    let steps = list_maint_workflow_steps(conn, &wf_id)?;
-    let mut wash_date = to_string(g("washDate")).trim().to_string();
-    if wash_date.is_empty() {
-        for s in &steps {
-            if to_int(&s["StepNo"]) == 3 { wash_date = to_string(&s["StepDate"]).trim().to_string(); break; }
-        }
-    }
-    if !wash_date.is_empty() && wash_date != actual_date {
-        return Ok(denied("วันล้างแผง (ขั้น 3) ต้องตรงกับวันเข้าปฏิบัติงาน (วันสิ้นสุด)"));
-    }
-    if !wash_date.is_empty() {
-        upsert_maint_workflow_step(conn, &wf_id, 3, "", &wash_date, "", "[]", "", user_name)?;
-    }
     let mut step5_files = json_string(g("files"));
     if step5_files.is_empty() { step5_files = "[]".into(); }
-    upsert_maint_workflow_step(conn, &wf_id, 5, &to_string(g("letterNo")), &actual_date, "", &step5_files, &actual_date_start, user_name)?;
+    upsert_maint_workflow_step(conn, &wf_id, 5, &to_string(g("letterNo")), to_string(g("stepDate")).trim(), "", &step5_files, "", user_name)?;
     if data.contains_key("remark") {
         set_maint_workflow_step_remark(conn, &wf_id, 5, to_string(g("remark")).trim(), user_name)?;
     }
