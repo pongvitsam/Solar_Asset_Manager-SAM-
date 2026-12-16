@@ -6361,11 +6361,18 @@ window.toggleMaintSubRows = function(rowId, evt) {
       return false;
     };
 
+    window._mwfStepShouldSave = function(step, payload, wf) {
+      var sd = window._mwfStepData(wf, step);
+      var hasRemark = String(payload.remark || '').trim() !== '' || String(sd.Remark || '').trim() !== '';
+      return (window._mwfStepHasData(step, payload) || hasRemark) && window._mwfStepChanged(step, payload, wf);
+    };
+
     window._mwfStepChanged = function(step, payload, wf) {
       var sd = window._mwfStepData(wf, step);
       if (String(payload.letterNo || '').trim() !== String(sd.LetterNo || '').trim()) return true;
       if (String(payload.stepDate || '').trim() !== String(sd.StepDate || '').trim()) return true;
       if (String(payload.stepDateStart || '').trim() !== String(sd.StepDateStart || sd.stepDateStart || '').trim()) return true;
+      if (String(payload.remark || '').trim() !== String(sd.Remark || '').trim()) return true;
       var savedFiles = window._mwfParseStepFiles(sd);
       try {
         var newFiles = payload.files ? JSON.parse(payload.files) : [];
@@ -6405,6 +6412,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         existing.StepDate = payload.stepDate || '';
         existing.StepDateStart = payload.stepDateStart || '';
         existing.Files = payload.files || '[]';
+        existing.Remark = payload.remark || '';
         existing.Note = '';
         existing.UpdatedAt = now;
       } else {
@@ -6412,7 +6420,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
           WorkflowID: wfId, StepNo: payload.stepNo,
           LetterNo: payload.letterNo || '', StepDate: payload.stepDate || '',
           StepDateStart: payload.stepDateStart || '', Files: payload.files || '[]',
-          Note: '', UpdatedAt: now
+          Remark: payload.remark || '', Note: '', UpdatedAt: now
         });
       }
       var ns = parseInt(payload.nextStep, 10);
@@ -6443,6 +6451,13 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var computed = window._mwfComputeNextStep(wf, null, null);
       wf.CurrentStep = computed;
       return wf;
+    };
+
+    // ข้อความสถานะ workflow ที่กำลังดำเนินการ: ล้างแผงแล้ว (ขั้น 3 เสร็จ) -> รอรายงานผลการล้างแผง (ขั้น 4)
+    window.getMaintWorkflowInProgressLabel = function(wf) {
+      var step = window.getMaintWorkflowProgressStep(wf);
+      if (step === 4) return 'รอรายงานผลการล้างแผง (ขั้น 4/5)';
+      return 'กำลังดำเนินการ ขั้น ' + step + '/5';
     };
 
     window.getMaintWorkflowProgressStep = function(wf) {
@@ -6539,7 +6554,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window.getMaintWorkflowStatusLabel = function(groupKey, visitNo) {
       var w = window.getActiveMaintWorkflow(groupKey, visitNo);
-      if (w) return 'กำลังดำเนินการ ขั้น ' + window.getMaintWorkflowProgressStep(w) + '/5';
+      if (w) return window.getMaintWorkflowInProgressLabel(w);
       var done = (allData.maintWorkflows || []).filter(function(x) {
         return String(x.GroupKey) === String(groupKey) && String(x.VisitNo) === String(visitNo) && x.Status === 'completed';
       });
@@ -6561,7 +6576,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
     window.getMaintWorkflowShortStatus = function(wf) {
       if (!wf) return '';
       var st = String(wf.Status || '').toLowerCase();
-      if (st === 'in_progress') return 'กำลังดำเนินการ ขั้น ' + window.getMaintWorkflowProgressStep(wf) + '/5';
+      if (st === 'in_progress') return window.getMaintWorkflowInProgressLabel(wf);
       if (st === 'completed') return 'เสร็จสิ้น (workflow 5/5)';
       if (st === 'cancelled' || st === 'canceled') return 'ยกเลิก workflow';
       return String(wf.Status || '');
@@ -6634,10 +6649,11 @@ window.toggleMaintSubRows = function(rowId, evt) {
         html += '<table class="pdf-wf-table" style="width:100%; border-collapse:collapse; font-size:12px;">';
         html += '<thead><tr class="pdf-table-row" style="background:#f8fafc; color:#475569; text-align:center;">';
         html += '<th style="border:1px solid #cbd5e1; padding:6px 4px; width:8%;">ขั้น</th>';
-        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; text-align:left; width:34%;">รายการ</th>';
-        html += '<th style="border:1px solid #cbd5e1; padding:6px 4px; width:18%;">สถานะ</th>';
-        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; text-align:left; width:20%;">เลขที่หนังสือ</th>';
-        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; width:20%;">วันที่</th>';
+        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; text-align:left; width:26%;">รายการ</th>';
+        html += '<th style="border:1px solid #cbd5e1; padding:6px 4px; width:14%;">สถานะ</th>';
+        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; text-align:left; width:16%;">เลขที่หนังสือ</th>';
+        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; width:14%;">วันที่</th>';
+        html += '<th style="border:1px solid #cbd5e1; padding:6px 8px; text-align:left; width:22%;">หมายเหตุ</th>';
         html += '</tr></thead><tbody>';
         window.MAINT_WORKFLOW_STEPS.forEach(function(st) {
           var sd = window._mwfStepData(wf, st.no);
@@ -6651,6 +6667,8 @@ window.toggleMaintSubRows = function(rowId, evt) {
           html += '<td style="border:1px solid #cbd5e1; padding:6px 4px; text-align:center; color:' + state.color + '; font-weight:bold; white-space:nowrap;">' + window.esc(state.label) + '</td>';
           html += '<td style="border:1px solid #cbd5e1; padding:6px 8px;">' + (letter ? window.esc(letter) : '<span style="color:#94a3b8;">-</span>') + '</td>';
           html += '<td style="border:1px solid #cbd5e1; padding:6px 8px; text-align:center; white-space:nowrap;">' + (dateDisp ? window.esc(dateDisp) : '<span style="color:#94a3b8;">-</span>') + '</td>';
+          var remarkTxt = String(sd.Remark || '').trim();
+          html += '<td style="border:1px solid #cbd5e1; padding:6px 8px; word-break:break-word;">' + (remarkTxt ? window.esc(remarkTxt) : '<span style="color:#94a3b8;">-</span>') + '</td>';
           html += '</tr>';
         });
         html += '</tbody></table></div>';
@@ -6767,6 +6785,11 @@ window.toggleMaintSubRows = function(rowId, evt) {
       document.getElementById('mwfStepper').innerHTML = h;
     };
 
+    window._mwfRemarkHtml = function(sd, ro) {
+      return '<div class="mt-3"><label class="text-xs font-bold text-slate-500 uppercase mb-1 block"><i class="fa-regular fa-note-sticky mr-1"></i>หมายเหตุ (ไม่บังคับ)</label>' +
+        '<textarea id="mwfRemark" rows="2" maxlength="500" placeholder="ระบุหมายเหตุของขั้นตอนนี้..." class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"' + ro + '>' + window.esc(sd.Remark || '') + '</textarea></div>';
+    };
+
     window.renderMwfStepBody = function(wf) {
       var step = window.mwfUi.step;
       var def = window.MAINT_WORKFLOW_STEPS[step - 1];
@@ -6805,6 +6828,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
           '<label class="text-xs font-bold text-slate-500 mb-1 block">วันเข้าปฏิบัติงาน <span class="text-rose-500">*</span></label>' +
           '<input type="text" id="mwfFinalActual" required placeholder="เลือกวันที่..." readonly class="w-full p-3 rounded-xl border text-sm dark:bg-slate-700 dark:text-white cursor-pointer"' + ro + '>' +
           '<p id="mwfActualDateHint" class="text-[10px] text-slate-400 dark:text-slate-500 mt-1 hidden"><i class="fa-regular fa-circle-info mr-1"></i>ช่วงเวลา: เลือกวันเริ่ม–วันสิ้นสุด (วันสิ้นสุดใช้คำนวณงวด/สถานะ)</p></div></div></div>';
+        h += window._mwfRemarkHtml(sd, ro);
         h += window._mwfFilesBlockHtml(!!window.mwfUi.readOnly);
         document.getElementById('mwfStepBody').innerHTML = h;
         document.getElementById('mwfActualDateMode').value = isRange ? 'range' : 'single';
@@ -6815,6 +6839,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         window._mwfBindAutosave();
         return;
       }
+      h += window._mwfRemarkHtml(sd, ro);
       h += window._mwfFilesBlockHtml(!!window.mwfUi.readOnly);
       document.getElementById('mwfStepBody').innerHTML = h;
       if (document.getElementById('mwfStepDate')) window.initFPAndSetDate('mwfStepDate', sd.StepDate || '');
@@ -6824,7 +6849,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window._mwfBindAutosave = function() {
       if (window.mwfUi.readOnly) return;
-      var fields = ['mwfLetterNo', 'mwfStepDate', 'mwfFinalActual', 'mwfFinalSched', 'mwfActualDateMode'];
+      var fields = ['mwfLetterNo', 'mwfRemark', 'mwfStepDate', 'mwfFinalActual', 'mwfFinalSched', 'mwfActualDateMode'];
       fields.forEach(function(id) {
         var el = document.getElementById(id);
         if (!el || el._mwfBound) return;
@@ -6859,6 +6884,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         letterNo: def.hasLetter && document.getElementById('mwfLetterNo') ? document.getElementById('mwfLetterNo').value : '',
         stepDate: document.getElementById('mwfStepDate') ? document.getElementById('mwfStepDate').value : '',
         stepDateStart: '',
+        remark: document.getElementById('mwfRemark') ? document.getElementById('mwfRemark').value.trim() : '',
         files: JSON.stringify(window._mwfCollectStepFiles())
       };
       if (Number(step) === 5) {
@@ -6877,7 +6903,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var wf = window._mwfGetWorkflow();
       if (!wf) { if (cb) cb(false); return; }
       var payload = window._mwfCollectStepPayload(step);
-      if (!window._mwfStepHasData(step, payload) || !window._mwfStepChanged(step, payload, wf)) {
+      if (!window._mwfStepShouldSave(step, payload, wf)) {
         if (cb) cb(true);
         return;
       }
@@ -6929,7 +6955,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       }
 
       var payload = window._mwfCollectStepPayload(fromStep);
-      var needsSave = window._mwfStepHasData(fromStep, payload) && window._mwfStepChanged(fromStep, payload, wf);
+      var needsSave = window._mwfStepShouldSave(fromStep, payload, wf);
       if (!needsSave) {
         applyView();
         return;
@@ -6986,6 +7012,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         washDate: washDate,
         scheduledDate: document.getElementById('mwfFinalSched') ? document.getElementById('mwfFinalSched').value : '',
         files: JSON.stringify(stepFiles),
+        remark: document.getElementById('mwfRemark') ? document.getElementById('mwfRemark').value.trim() : '',
         cycleMatched: window.calcMaintCycleMatched(wfPrimaryPid, actual)
       };
       window._mwfRpc('completeMaintWorkflow', payload, window.currentUser.username, function() {
@@ -7177,7 +7204,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       }).join('');
       list.innerHTML = '<table class="w-full text-left"><thead class="bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase sticky top-0 z-10 shadow-sm">' +
         '<tr><th class="px-4 py-3 font-bold">สาขา / สถานที่</th><th class="px-4 py-3 font-bold text-center">เขต</th>' +
-        '<th class="px-4 py-3 font-bold text-center">ความคืบหน้า</th><th class="px-4 py-3 font-bold text-center">ล้างล่าสุด</th>' +
+        '<th class="px-4 py-3 font-bold text-center">ความคืบหน้า</th><th class="px-4 py-3 font-bold text-center">ล้างครั้งล่าสุด</th>' +
         '<th class="px-4 py-3 font-bold text-right">จัดการ</th></tr></thead><tbody>' + rows + '</tbody></table>';
     };
 
@@ -7187,7 +7214,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var auth = opts.authBtnEnabled, layout = opts.layout || 'card';
       var activeWf = opts.activeWf || window.getActiveMaintWorkflow(key, visitNo, p0);
       var title = window.withTrialSuffixHtml(window.getNationwideGroupTitle(p0) || p0.ProjectName || p0.Company || '', p0);
-      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 border-amber-400 animate-pulse"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>กำลังบำรุงรักษา ' + window.getMaintWorkflowProgressStep(activeWf) + '/5</span>' : '';
+      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 border-amber-400 animate-pulse"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>' + (window.getMaintWorkflowProgressStep(activeWf) === 4 ? 'รอรายงานผลการล้างแผง 4/5' : 'กำลังบำรุงรักษา ' + window.getMaintWorkflowProgressStep(activeWf) + '/5') + '</span>' : '';
       var btns = { badge: badge, actionsHtml: '' };
       if (!auth || opts.totalWashesDone >= totalExpectedRounds) return btns;
       var btnBase = layout === 'card'
@@ -7303,7 +7330,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         diskByWf = diskByWf || {};
         var h = '';
         wfList.forEach(function(wf) {
-          var stLabel = 'กำลังดำเนินการ ขั้น ' + window.getMaintWorkflowProgressStep(wf) + '/5';
+          var stLabel = window.getMaintWorkflowInProgressLabel(wf);
           h += '<div class="mb-4 p-4 rounded-2xl border border-teal-200 dark:border-teal-800 bg-teal-50/50 dark:bg-teal-900/20"><p class="font-bold text-teal-800 dark:text-teal-300 text-sm mb-2"><i class="fa-solid fa-route mr-1"></i> Workflow รอบ ' + window.esc(wf.VisitNo) + ' · ' + stLabel + '</p><ol class="space-y-2 text-xs">';
           window.MAINT_WORKFLOW_STEPS.forEach(function(st) {
             var sd = window._mwfStepData(wf, st.no);

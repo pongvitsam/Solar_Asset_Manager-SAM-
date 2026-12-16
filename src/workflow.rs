@@ -40,13 +40,13 @@ pub fn list_maint_workflows(conn: &Connection) -> R<Vec<Value>> {
 
 /// Go: listMaintWorkflowSteps
 pub fn list_maint_workflow_steps(conn: &Connection, workflow_id: &str) -> R<Vec<Value>> {
-    let mut stmt = conn.prepare("SELECT workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start FROM maint_workflow_steps WHERE workflow_id=? ORDER BY step_no")?;
+    let mut stmt = conn.prepare("SELECT workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start,COALESCE(remark,'') FROM maint_workflow_steps WHERE workflow_id=? ORDER BY step_no")?;
     let rows = stmt
         .query_map([workflow_id], |r| {
             Ok(json!({
                 "WorkflowID": col_s(r, 0)?, "StepNo": col_i(r, 1)?, "LetterNo": col_s(r, 2)?, "StepDate": col_s(r, 3)?,
                 "Note": col_s(r, 4)?, "UpdatedBy": col_s(r, 5)?, "UpdatedAt": col_s(r, 6)?,
-                "Files": col_s(r, 7)?, "StepDateStart": col_s(r, 8)?,
+                "Files": col_s(r, 7)?, "StepDateStart": col_s(r, 8)?, "Remark": col_s(r, 9)?,
             }))
         })?
         .collect::<Result<Vec<_>, _>>()?;
@@ -72,6 +72,22 @@ pub fn upsert_maint_workflow_step(conn: &Connection, workflow_id: &str, step_no:
 		ON CONFLICT(workflow_id,step_no) DO UPDATE SET letter_no=excluded.letter_no,step_date=excluded.step_date,note=excluded.note,updated_by=excluded.updated_by,updated_at=excluded.updated_at,files=excluded.files,step_date_start=excluded.step_date_start",
         params![workflow_id, step_no, letter_no, step_date, note, user_name, now, files, step_date_start],
     )?;
+    Ok(())
+}
+
+/// หมายเหตุของแต่ละขั้นตอน (แยกจากคอลัมน์ note ที่ใช้เป็นตัวบอก "ข้ามขั้นตอน")
+pub fn set_maint_workflow_step_remark(conn: &Connection, workflow_id: &str, step_no: i64, remark: &str, user_name: &str) -> R<()> {
+    let now = now_utc();
+    let changed = conn.execute(
+        "UPDATE maint_workflow_steps SET remark=?,updated_by=?,updated_at=? WHERE workflow_id=? AND step_no=?",
+        params![remark, user_name, now, workflow_id, step_no],
+    )?;
+    if changed == 0 && !remark.is_empty() {
+        conn.execute(
+            "INSERT INTO maint_workflow_steps(workflow_id,step_no,letter_no,step_date,note,updated_by,updated_at,files,step_date_start,remark) VALUES(?,?,'','','',?,?,'[]','',?)",
+            params![workflow_id, step_no, user_name, now, remark],
+        )?;
+    }
     Ok(())
 }
 
@@ -149,7 +165,10 @@ pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str)
     let mut files = json_string(g("files"));
     if files.is_empty() { files = "[]".into(); }
     let has_files = !files.trim().is_empty() && files != "[]";
+    let has_remark_key = data.contains_key("remark");
+    let remark = to_string(g("remark")).trim().to_string();
     if letter_no.is_empty() && step_date.is_empty() && !has_files {
+        if has_remark_key { set_maint_workflow_step_remark(conn, &wf_id, step_no, &remark, user_name)?; }
         let mut next_step = to_int(g("nextStep"));
         if auto_ok {
             if next_step < 1 || next_step < auto_skip_to { next_step = auto_skip_to; }
@@ -158,6 +177,7 @@ pub fn save_maint_workflow_step(conn: &Connection, data: &JMap, user_name: &str)
         return Ok(json!({"status":"success","skipped":true}));
     }
     upsert_maint_workflow_step(conn, &wf_id, step_no, &letter_no, &step_date, "", &files, &step_date_start, user_name)?;
+    if has_remark_key { set_maint_workflow_step_remark(conn, &wf_id, step_no, &remark, user_name)?; }
     let next_step = to_int(g("nextStep"));
     if (1..=5).contains(&next_step) {
         conn.execute("UPDATE maint_workflow SET current_step=? WHERE workflow_id=?", params![next_step, wf_id])?;
@@ -222,6 +242,9 @@ pub fn complete_maint_workflow(ctx: &Ctx, conn: &Connection, data: &JMap, user_n
     let mut step5_files = json_string(g("files"));
     if step5_files.is_empty() { step5_files = "[]".into(); }
     upsert_maint_workflow_step(conn, &wf_id, 5, &to_string(g("letterNo")), &actual_date, "", &step5_files, &actual_date_start, user_name)?;
+    if data.contains_key("remark") {
+        set_maint_workflow_step_remark(conn, &wf_id, 5, to_string(g("remark")).trim(), user_name)?;
+    }
     let steps = list_maint_workflow_steps(conn, &wf_id)?;
     let merged = merge_maint_workflow_url_files(&steps, &step5_files);
     if sched.is_empty() { sched = to_string(g("scheduledDate")); }
