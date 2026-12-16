@@ -6421,7 +6421,7 @@ window.exportIncidentLogExcel = function() {
         else if (monIdx === 4 && washThisYear === 0) { kind = 'soon'; text = 'ใกล้ครบ 6 เดือน'; pri = 3; }
         else if (monIdx === 10) { kind = 'soon'; text = 'ใกล้สิ้นปีสัญญา'; pri = 3; }
         else if (daysLeft != null && daysLeft <= 60) { kind = 'soon'; text = 'ใกล้ถึงกำหนด'; pri = 4; }
-        if (activeWf) { text = window.getMaintWorkflowProgressStep(activeWf) === 4 ? 'รอรายงานผลการล้างแผง 4/5' : 'กำลังบำรุงรักษา ' + window.getMaintWorkflowProgressStep(activeWf) + '/5'; kind = 'wf'; pri = 0; }
+        if (activeWf) { text = window.getMaintWorkflowShortLabel(activeWf); kind = 'wf'; pri = 0; }
         var dueText = ndOk ? (thM[nd.getMonth()] + ' ' + window.toBeYear(nd.getFullYear())) : '-';
         rows.push({
           key: key, g: g, p0: p0, company: (p0.Company || p0.company || 'ไม่ระบุบริษัท').trim(), dept: g.dept,

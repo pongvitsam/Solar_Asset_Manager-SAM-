@@ -6231,8 +6231,11 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window.mwfUi = { step: 1, readOnly: false, saving: false, autosaveTimer: null };
 
+    // ร่างหมายเหตุที่พิมพ์แล้วแต่ยังบันทึกไม่สำเร็จ (กันข้อความหายเมื่อสลับขั้นตอน/ข้อมูลถูกโหลดทับ)
+    window.mwfUi.drafts = {};
+    window._mwfDraftKey = function(wfId, step) { return String(wfId) + ':' + String(step); };
     window._mwfTriggerAutosave = function() {
-      if (window.mwfUi.readOnly || window.mwfUi.saving) return;
+      if (window.mwfUi.readOnly) return;
       if (window.mwfUi.autosaveTimer) clearTimeout(window.mwfUi.autosaveTimer);
       window.mwfUi.autosaveTimer = setTimeout(function() {
         window._mwfAutosaveCurrentStep(false);
@@ -6519,6 +6522,10 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window._mwfPatchLocalWorkflow = function(payload) {
       var wfId = payload.workflowId;
+      try {
+        var dk = window._mwfDraftKey(wfId, payload.stepNo);
+        if (window.mwfUi.drafts[dk] !== undefined && String(window.mwfUi.drafts[dk]).trim() === String(payload.remark || '').trim()) delete window.mwfUi.drafts[dk];
+      } catch (e) {}
       if (!allData.maintWorkflows) allData.maintWorkflows = [];
       var wf = allData.maintWorkflows.find(function(w) { return String(w.WorkflowID) === String(wfId); });
       if (!wf) return;
@@ -6695,8 +6702,26 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     // ข้อความสถานะ workflow ที่กำลังดำเนินการ: ล้างแผงแล้ว (ขั้น 3 เสร็จ) -> รอรายงานผลการล้างแผง (ขั้น 4)
+    // กรอกวันเข้าล้างแผง (ขั้น 3) แล้วแต่ยังไม่ถึงวันล้าง (ใช้วันเริ่มถ้าเป็นช่วงเวลา)
+    window.isMaintWorkflowWashNotYet = function(wf) {
+      if (!wf || wf.Status !== 'in_progress') return false;
+      var sd = window._mwfStepData(wf, 3);
+      var d = window.formatForDateInput(sd.StepDateStart || sd.stepDateStart || sd.StepDate || '');
+      if (!d) return false;
+      var t = new Date();
+      var today = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+      return d > today;
+    };
+
+    window.getMaintWorkflowShortLabel = function(wf) {
+      if (window.isMaintWorkflowWashNotYet(wf)) return 'รอเข้าล้างแผงตามแผน';
+      var step = window.getMaintWorkflowProgressStep(wf);
+      return step === 4 ? 'รอรายงานผลการล้างแผง 4/5' : 'กำลังบำรุงรักษา ' + step + '/5';
+    };
+
     window.getMaintWorkflowInProgressLabel = function(wf) {
       var step = window.getMaintWorkflowProgressStep(wf);
+      if (window.isMaintWorkflowWashNotYet(wf)) return 'รอเข้าล้างแผงตามแผน';
       if (step === 4) return 'รอรายงานผลการล้างแผง (ขั้น 4/5)';
       return 'กำลังดำเนินการ ขั้น ' + step + '/5';
     };
@@ -6964,6 +6989,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     window.openMaintWorkflow = function(workflowId, title, visitNo, totalCycles) {
+      window.mwfUi.drafts = {};
       var wf = (allData.maintWorkflows || []).find(function(w) { return String(w.WorkflowID) === String(workflowId); });
       if (!wf) return Swal.fire('ไม่พบ workflow', '', 'error');
       document.getElementById('mwfWorkflowId').value = wf.WorkflowID;
@@ -7034,9 +7060,15 @@ window.toggleMaintSubRows = function(rowId, evt) {
       document.getElementById('mwfStepper').innerHTML = h;
     };
 
+    window._mwfRemarkDraftOr = function(sd) {
+      var key = window._mwfDraftKey(document.getElementById('mwfWorkflowId').value, window.mwfUi.step);
+      var d = window.mwfUi.drafts[key];
+      return (d !== undefined && d !== null) ? d : (sd.Remark || '');
+    };
+
     window._mwfRemarkHtml = function(sd, ro) {
       return '<div class="mt-3"><label class="text-xs font-bold text-slate-500 uppercase mb-1 block"><i class="fa-regular fa-note-sticky mr-1"></i>หมายเหตุ (ไม่บังคับ)</label>' +
-        '<textarea id="mwfRemark" rows="2" maxlength="500" placeholder="ระบุหมายเหตุของขั้นตอนนี้..." class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"' + ro + '>' + window.esc(sd.Remark || '') + '</textarea></div>';
+        '<textarea id="mwfRemark" rows="2" maxlength="500" placeholder="ระบุหมายเหตุของขั้นตอนนี้..." class="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-sm"' + ro + '>' + window.esc(window._mwfRemarkDraftOr(sd)) + '</textarea></div>';
     };
 
     window.renderMwfStepBody = function(wf) {
@@ -7099,6 +7131,12 @@ window.toggleMaintSubRows = function(rowId, evt) {
 
     window._mwfBindAutosave = function() {
       if (window.mwfUi.readOnly) return;
+      var rmEl = document.getElementById('mwfRemark');
+      if (rmEl && !rmEl._mwfDraftBound) {
+        rmEl._mwfDraftBound = true;
+        var dk = window._mwfDraftKey(document.getElementById('mwfWorkflowId').value, window.mwfUi.step);
+        rmEl.addEventListener('input', function() { window.mwfUi.drafts[dk] = rmEl.value; });
+      }
       var fields = ['mwfLetterNo', 'mwfRemark', 'mwfStepDate', 'mwfFinalActual', 'mwfFinalSched', 'mwfActualDateMode'];
       fields.forEach(function(id) {
         var el = document.getElementById(id);
@@ -7166,7 +7204,8 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     window._mwfAutosaveCurrentStep = function(showOk, cb) {
-      if (window.mwfUi.readOnly || window.mwfUi.saving) { if (cb) cb(false); return; }
+      if (window.mwfUi.readOnly) { if (cb) cb(false); return; }
+      if (window.mwfUi.saving) { window._mwfTriggerAutosave(); if (cb) cb(false); return; }
       var step = window.mwfUi.step;
       var wf = window._mwfGetWorkflow();
       if (!wf) { if (cb) cb(false); return; }
@@ -7194,6 +7233,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       }, function(msg) {
         window._mwfSetSaving(false);
         window._mwfShowSaveStatus(true, 'บันทึกไม่สำเร็จ');
+        Swal.fire(Object.assign({ toast: true, position: 'top-end', icon: 'error', title: 'บันทึกขั้นตอนไม่สำเร็จ: ' + (msg || 'ตรวจสอบการเชื่อมต่อ/เข้าสู่ระบบใหม่'), text: 'ข้อความที่พิมพ์ยังอยู่ในหน้านี้', showConfirmButton: false, timer: 6000 }, window.swalTheme()));
         if (cb) cb(false);
       });
     };
@@ -7618,7 +7658,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var auth = opts.authBtnEnabled, layout = opts.layout || 'card';
       var activeWf = opts.activeWf || window.getActiveMaintWorkflow(key, visitNo, p0);
       var title = window.withTrialSuffixHtml(window.getNationwideGroupTitle(p0) || p0.ProjectName || p0.Company || '', p0);
-      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 border-amber-400 animate-pulse"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>' + (window.getMaintWorkflowProgressStep(activeWf) === 4 ? 'รอรายงานผลการล้างแผง 4/5' : 'กำลังบำรุงรักษา ' + window.getMaintWorkflowProgressStep(activeWf) + '/5') + '</span>' : '';
+      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 border-amber-400 animate-pulse"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>' + window.getMaintWorkflowShortLabel(activeWf) + '</span>' : '';
       var btns = { badge: badge, actionsHtml: '' };
       if (!auth || opts.totalWashesDone >= totalExpectedRounds) return btns;
       var btnBase = layout === 'card'
