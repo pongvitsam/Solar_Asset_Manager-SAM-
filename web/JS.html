@@ -7870,7 +7870,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           }
 
           let actionBtns = window.checkAccess(pDept) ? '<div class="flex gap-2">' +
-            '<button onclick="window.editMaintRecord(\'' + mProjIdSafe + '\', \'' + rowIdSafe + '\', \'' + safeVNo + '\', \'' + safeSDate + '\', \'' + safeADate + '\', \'' + safeADateStart + '\', decodeURIComponent(\'' + window.safeStr(actualRemarks) + '\'), \'' + safeCycle + '\', decodeURIComponent(\'' + window.safeStr(editFilesStr) + '\'))" class="text-royal-500 hover:bg-royal-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>' +
+            '<button onclick="window.editMaintRecord(\'' + mProjIdSafe + '\', \'' + rowIdSafe + '\', \'' + safeVNo + '\', \'' + safeSDate + '\', \'' + safeADate + '\', \'' + safeADateStart + '\', decodeURIComponent(\'' + window.safeStr(actualRemarks) + '\'), \'' + safeCycle + '\', decodeURIComponent(\'' + window.safeStr(editFilesStr) + '\'), \'' + window.esc(linkedWf && linkedWf.WorkflowID || '').replace(/'/g, "\\'") + '\')" class="text-royal-500 hover:bg-royal-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>' +
             '<button onclick="window.deleteMaintRecord(\'' + rowIdSafe + '\', \'' + mProjIdSafe + '\', \'' + safeVNo + '\')" class="text-rose-500 hover:bg-rose-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="ลบ"><i class="fa-solid fa-trash"></i></button>' +
           '</div>' : '';
 
@@ -7892,12 +7892,12 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       });
     };
 
-    window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr) {
+    window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr, linkedWfId) {
       // รอบที่บันทึกผ่าน workflow: เปิดเป็น workflow ทีละขั้นตอน (ข้อมูลเดิมครบ) ให้แก้ไขแต่ละขั้นได้
       (function() {
         var p0 = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pId); });
         if (p0 && window.getProjectCategory(p0) === 'nationwide') return;
-        var wf0 = window._mwfFindCompletedForMaint(pId, vNo, rowId);
+        var wf0 = (linkedWfId && window._mwfGetWorkflow(linkedWfId)) || window._mwfFindCompletedForMaint(pId, vNo, rowId);
         if (!wf0) return;
         var dc = p0 && (p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle);
         var dy = p0 && (p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear);
