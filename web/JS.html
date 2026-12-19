@@ -5250,7 +5250,17 @@ document.addEventListener("DOMContentLoaded", function() {
     };
 
     window.changeMonth = function(o) { curDate.setMonth(curDate.getMonth() + o); selectedCalDay = null; window.renderCalendar(); };
-    window.changeCalDay = function(d) { selectedCalDay = (selectedCalDay === d) ? null : d; window.renderCalendar(); };
+    window.changeCalDay = function(d) {
+      selectedCalDay = (selectedCalDay === d) ? null : d; window.renderCalendar();
+      if (selectedCalDay) {
+        // เลื่อนลงไปที่รายการของวันที่เลือกอัตโนมัติ
+        setTimeout(function() {
+          var badge = document.getElementById('totalEventsBadge');
+          var panel = badge && badge.closest('.glass-panel');
+          if (panel) panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 60);
+      }
+    };
     window.toggleMeterVal = function(sel) { let inp = sel.nextElementSibling; if(sel.value === 'first_day') { inp.value = 0; inp.readOnly = true; inp.classList.add('bg-slate-100', 'text-slate-400'); } else { inp.readOnly = false; inp.classList.remove('bg-slate-100', 'text-slate-400'); } };
 
     window.TRACKING_DEPT_PALETTE = [
@@ -7870,7 +7880,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           }
 
           let actionBtns = window.checkAccess(pDept) ? '<div class="flex gap-2">' +
-            '<button onclick="window.editMaintRecord(\'' + mProjIdSafe + '\', \'' + rowIdSafe + '\', \'' + safeVNo + '\', \'' + safeSDate + '\', \'' + safeADate + '\', \'' + safeADateStart + '\', decodeURIComponent(\'' + window.safeStr(actualRemarks) + '\'), \'' + safeCycle + '\', decodeURIComponent(\'' + window.safeStr(editFilesStr) + '\'), \'' + window.esc(linkedWf && linkedWf.WorkflowID || '').replace(/'/g, "\\'") + '\')" class="text-royal-500 hover:bg-royal-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>' +
+            '<button onclick="window.editMaintRecord(\'' + mProjIdSafe + '\', \'' + rowIdSafe + '\', \'' + safeVNo + '\', \'' + safeSDate + '\', \'' + safeADate + '\', \'' + safeADateStart + '\', decodeURIComponent(\'' + window.safeStr(actualRemarks) + '\'), \'' + safeCycle + '\', decodeURIComponent(\'' + window.safeStr(editFilesStr) + '\'), \'' + window.esc(linkedWf && linkedWf.WorkflowID || '').replace(/'/g, "\\'") + '\', \'' + window.esc(wfPack.groupKey || '').replace(/'/g, "\\'") + '\')" class="text-royal-500 hover:bg-royal-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="แก้ไข"><i class="fa-solid fa-pen"></i></button>' +
             '<button onclick="window.deleteMaintRecord(\'' + rowIdSafe + '\', \'' + mProjIdSafe + '\', \'' + safeVNo + '\')" class="text-rose-500 hover:bg-rose-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="ลบ"><i class="fa-solid fa-trash"></i></button>' +
           '</div>' : '';
 
@@ -7892,13 +7902,53 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       });
     };
 
-    window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr, linkedWfId) {
+    window._mwfCreateFromRecord = function(p0, pId, rowId, vNo, sDate, aDate, aDateStart, remarks, filesStr, groupKey) {
+      var dc = p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle;
+      var dy = p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear;
+      var tc0 = parseInt(dc) || Math.round(parseFloat(dy) * 12) || 0;
+      var title0 = p0.Phase ? 'กลุ่มเฟส: ' + p0.Phase : (p0.Company || p0.ProjectName || '');
+      var gk = String(groupKey || '').trim() || (p0.Phase ? 'PHASE::' + p0.Phase : 'INDIV::' + pId);
+      var dept = window.projectDeptId(p0);
+      var openIt = function(wf) { Swal.close(); window.closeModal('maintHistoryModal'); window.openMaintWorkflow(wf.WorkflowID, title0, wf.VisitNo || vNo, tc0); };
+      Swal.fire({
+        title: 'เปิดแก้ไขแบบ workflow?',
+        html: 'รอบนี้บันทึกไว้ก่อนมี workflow ระบบจะสร้าง workflow จากข้อมูลเดิม (วันที่เข้าปฏิบัติงาน หมายเหตุ ไฟล์แนบ) ให้แก้ไขทีละขั้นตอน<br>เมื่อแก้เสร็จกด <b>"บันทึกและปิดงาน"</b> ที่ขั้น 5',
+        icon: 'question', showCancelButton: true, confirmButtonText: 'เปิด workflow', cancelButtonText: 'ยกเลิก'
+      }).then(function(r) {
+        if (!r.isConfirmed) return;
+        window.showLoadingOverlay('กำลังเตรียม workflow...');
+        var existing = window.getActiveMaintWorkflow && window.getActiveMaintWorkflow(gk, vNo);
+        if (existing) return openIt(existing);
+        var files = [];
+        try { var fs = String(filesStr || '').trim(); if (fs.charAt(0) === '[') files = JSON.parse(fs); else if (/^https?:/i.test(fs)) files = [{ name: 'เอกสารแนบ', value: fs }]; } catch (e) {}
+        var aIso = window.formatForDateInput(aDate), sIso = window.formatForDateInput(aDateStart);
+        window._mwfRpc('startMaintWorkflow', { groupKey: gk, targetProjectIds: [String(pId)], visitNo: vNo, scheduledDate: sDate || '', department: dept }, window.currentUser.username, function(res) {
+          var payload = { workflowId: res.workflowId, stepNo: 3, letterNo: '', stepDate: aIso || '', stepDateStart: (sIso && sIso !== aIso) ? sIso : '',
+            remark: String(remarks || ''), files: JSON.stringify(files), autoSkipToStep: 3, nextStep: 3, scheduledDate: sDate || '' };
+          window._mwfRpc('saveMaintWorkflowStep', payload, window.currentUser.username, function() {
+            if (!allData.maintWorkflows) allData.maintWorkflows = [];
+            var wf = { WorkflowID: res.workflowId, GroupKey: gk, TargetProjectIds: String(pId), VisitNo: vNo, Department: dept, Status: 'in_progress', CurrentStep: 3, ScheduledDate: sDate || '', MaintRowId: rowId, Steps: [] };
+            allData.maintWorkflows.push(wf);
+            try { window._mwfPatchLocalWorkflow(payload); } catch (e) {}
+            openIt(wf);
+          }, function(msg) { Swal.close(); Swal.fire('ผิดพลาด', msg, 'error'); });
+        }, function(msg) { Swal.close(); Swal.fire('ผิดพลาด', msg, 'error'); });
+      });
+    };
+
+    window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr, linkedWfId, groupKey) {
       // รอบที่บันทึกผ่าน workflow: เปิดเป็น workflow ทีละขั้นตอน (ข้อมูลเดิมครบ) ให้แก้ไขแต่ละขั้นได้
       (function() {
         var p0 = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pId); });
         if (p0 && window.getProjectCategory(p0) === 'nationwide') return;
         var wf0 = (linkedWfId && window._mwfGetWorkflow(linkedWfId)) || window._mwfFindCompletedForMaint(pId, vNo, rowId);
-        if (!wf0) return;
+        if (!wf0) {
+          // รอบเก่าที่บันทึกด้วยฟอร์มเดี่ยว (ยังไม่มี workflow): สร้าง workflow จากข้อมูลเดิม แล้วเปิดให้แก้ทีละขั้นตอน
+          if (!p0 || !String(rowId || '').trim() || !window.checkAccess(window.projectDeptId(p0))) return;
+          window._mwfEditHandled = true;
+          window._mwfCreateFromRecord(p0, pId, rowId, vNo, sDate, aDate, aDateStart, remarks, filesStr, groupKey);
+          return;
+        }
         var dc = p0 && (p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle);
         var dy = p0 && (p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear);
         var tc0 = parseInt(dc) || Math.round(parseFloat(dy) * 12) || 0;

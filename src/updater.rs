@@ -120,14 +120,39 @@ fn agent() -> ureq::Agent {
 }
 
 fn gh_get(url: &str, token: &str, accept: &str) -> Result<ureq::http::Response<ureq::Body>, String> {
-    let mut req = agent().get(url).header("Accept", accept).header("X-GitHub-Api-Version", "2022-11-28");
+    let ag: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(900)))
+        .user_agent(format!("sam-server/{}", APP_VERSION))
+        .tls_config(ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::PlatformVerifier).build())
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut req = ag.get(url).header("Accept", accept).header("X-GitHub-Api-Version", "2022-11-28");
     if !token.is_empty() {
         req = req.header("Authorization", &format!("Bearer {}", token));
     }
-    req.call().map_err(|e| match e {
-        ureq::Error::StatusCode(404) => "ไม่พบ Release (404) — ถ้า repo เป็น private ให้ตั้ง UPDATE_TOKEN ใน server.env".to_string(),
-        ureq::Error::StatusCode(401) | ureq::Error::StatusCode(403) => "GitHub ปฏิเสธการเข้าถึง (401/403) — ตรวจสอบ UPDATE_TOKEN".to_string(),
-        other => other.to_string(),
+    let mut resp = req.call().map_err(|e| e.to_string())?;
+    let code = resp.status().as_u16();
+    if code < 400 {
+        return Ok(resp);
+    }
+    let remaining = resp.headers().get("x-ratelimit-remaining").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let reset = resp.headers().get("x-ratelimit-reset").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<i64>().ok());
+    let body = resp.body_mut().read_to_string().unwrap_or_default();
+    let gh_msg = serde_json::from_str::<Value>(&body).ok().and_then(|v| v["message"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    let has_token = !token.is_empty();
+    Err(if remaining == "0" || gh_msg.to_lowercase().contains("rate limit") {
+        let when = reset.and_then(|t| chrono::DateTime::from_timestamp(t, 0)).map(|d| d.with_timezone(&chrono::Local).format("%H:%M").to_string()).unwrap_or_default();
+        format!("GitHub จำกัดจำนวนการเรียก (rate limit, HTTP {}) — IP นี้ใช้เกินโควตา{}{}", code,
+            if when.is_empty() { String::new() } else { format!(" รีเซ็ตเวลา {}", when) },
+            if has_token { " (ลอง token ที่สิทธิ์ถูกต้อง)" } else { " — ตั้ง UPDATE_TOKEN ใน server.env เพื่อได้โควตา 5,000/ชม." })
+    } else if code == 404 {
+        "ไม่พบ Release (404) — ถ้า repo เป็น private ให้ตั้ง UPDATE_TOKEN ใน server.env".to_string()
+    } else if code == 401 && has_token {
+        format!("UPDATE_TOKEN ไม่ถูกต้องหรือหมดอายุ (HTTP 401{})", if gh_msg.is_empty() { String::new() } else { format!(": {}", gh_msg) })
+    } else {
+        format!("GitHub ปฏิเสธ (HTTP {}){}{}", code, if gh_msg.is_empty() { String::new() } else { format!(": {}", gh_msg) },
+            if has_token { " — ตรวจสอบ UPDATE_TOKEN" } else { " — อาจถูกบล็อกโดยพร็อกซี/ไฟร์วอลล์ หรือตั้ง UPDATE_TOKEN" })
     })
 }
 
