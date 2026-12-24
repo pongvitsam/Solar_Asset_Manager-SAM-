@@ -434,6 +434,30 @@ document.addEventListener("DOMContentLoaded", function() {
       instance.altInput.readOnly = true;
     };
 
+    // แถบล่างปฏิทิน: ปุ่ม "วันนี้" / "ล้างค่า"
+    window._addThaiCalendarFooter = function(instance) {
+      if (!instance || !instance.calendarContainer || instance.calendarContainer.querySelector('.fp-th-footer')) return;
+      var bar = document.createElement('div');
+      bar.className = 'fp-th-footer';
+      var bToday = document.createElement('button');
+      bToday.type = 'button'; bToday.className = 'fp-th-today'; bToday.textContent = 'วันนี้';
+      bToday.addEventListener('click', function() {
+        var now = new Date();
+        if (instance.config.mode === 'multiple') { instance.jumpToDate(now); }
+        else { instance.setDate(now, true); instance.close(); }
+        window._adjustYearDisplay(null, '', instance);
+      });
+      var bClear = document.createElement('button');
+      bClear.type = 'button'; bClear.className = 'fp-th-clear'; bClear.textContent = 'ล้างค่า';
+      bClear.addEventListener('click', function() {
+        instance.clear();
+        window._syncFlatpickrThDisplay(instance);
+        instance.close();
+      });
+      bar.appendChild(bToday); bar.appendChild(bClear);
+      instance.calendarContainer.appendChild(bar);
+    };
+
     window._flatpickrDayConfig = function(isMulti) {
       var config = {
         altInput: true,
@@ -444,6 +468,7 @@ document.addEventListener("DOMContentLoaded", function() {
           window._adjustYearDisplay(selectedDates, dateStr, instance);
           window._syncFlatpickrThDisplay(instance);
           window._syncFlatpickrAltInputClasses(instance);
+          window._addThaiCalendarFooter(instance);
         },
         onChange: function(selectedDates, dateStr, instance) {
           window._syncFlatpickrThDisplay(instance);
@@ -2867,12 +2892,12 @@ document.addEventListener("DOMContentLoaded", function() {
         if (r.projectLicenses) allData.projectLicenses = r.projectLicenses;
         if (r.projectLicenseHistory) allData.projectLicenseHistory = r.projectLicenseHistory;
         if (r.projectIncidents) allData.projectIncidents = r.projectIncidents;
-        if (r.maintenance) {
+        if (r.maintenance !== undefined) {
           allData.maintenance = (r.maintenance || []).map(function(m) {
             return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '' };
           });
         }
-        if (r.maintWorkflows) allData.maintWorkflows = r.maintWorkflows || [];
+        if (r.maintWorkflows !== undefined) allData.maintWorkflows = r.maintWorkflows || [];
         if (Array.isArray(r.departments) && r.departments.length) {
           allData.departments = r.departments;
           window.DeptRegistry.init(allData.departments);
