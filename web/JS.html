@@ -2937,7 +2937,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if(rProjId) {
           let rPhase = document.getElementById('rPhaseName') ? document.getElementById('rPhaseName').value : '';
           let rGroupKey = document.getElementById('rGroupKey') ? document.getElementById('rGroupKey').value : '';
-          window.openMaintHistory(rProjId, rPhase || null, rGroupKey || null);
+          window.openMaintHistory(rProjId, rPhase || null, rGroupKey || null, window._mhSingleSite === String(rProjId));
         }
       }
       var nwManageModal = document.getElementById('maintNwManageModal');
@@ -7466,14 +7466,23 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     window.buildNwSubSiteWashBtn = function(sp, key, auth, layout) {
-      if (!auth) return '<span class="text-[10px] text-slate-400">อ่านอย่างเดียว</span>';
-      var ctx = window.getNwSubSiteMaintContext(sp);
-      if (ctx.washesDone >= ctx.totalExpectedRounds) return '<span class="text-[10px] text-slate-400">ครบรอบแล้ว</span>';
       var spId = String(sp.ID || sp.id || '').trim();
+      var spQ = spId.replace(/'/g, "\\'");
+      var isTbl = layout === 'table';
+      var miniCls = isTbl
+        ? 'inline-flex items-center justify-center py-1.5 px-2 rounded-lg text-[10px] font-bold bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-200 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 transition'
+        : 'text-[9px] font-bold px-1.5 py-1 rounded bg-slate-50 dark:bg-slate-700 text-slate-600 dark:text-slate-200 border border-slate-200 dark:border-slate-600 hover:bg-slate-100 dark:hover:bg-slate-600 transition';
+      // ดูรายละเอียดสาขา + ประวัติ/แก้ไข/ลบวันล้างแผงเฉพาะสาขา — ใช้ได้เสมอ ไม่ว่าสถานะ (ปกติ/ครบรอบ/อ่านอย่างเดียว)
+      var viewBtns = '<button type="button" title="ดูรายละเอียดสาขา" onclick="event.stopPropagation(); window.openDetailView(\'' + spQ + '\')" class="' + miniCls + '"><i class="fa-solid fa-circle-info"></i></button> ' +
+        '<button type="button" title="ประวัติ / แก้ไข / ลบ วันล้างแผง เฉพาะสาขานี้" onclick="event.stopPropagation(); window.openMaintHistory(\'' + spQ + '\', null, null, true)" class="' + miniCls + '"><i class="fa-solid fa-clock-rotate-left"></i></button>';
+      var wrap = function(inner) { return '<span class="inline-flex items-center gap-1 justify-end">' + inner + viewBtns + '</span>'; };
+      if (!auth) return wrap('<span class="text-[10px] text-slate-400">อ่านอย่างเดียว</span>');
+      var ctx = window.getNwSubSiteMaintContext(sp);
+      if (ctx.washesDone >= ctx.totalExpectedRounds) return wrap('<span class="text-[10px] text-slate-400">ครบรอบแล้ว</span>');
       var btnCls = layout === 'table'
         ? 'inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg text-[10px] font-bold bg-royal-50 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 border border-royal-200 dark:border-royal-700 hover:bg-royal-100 dark:hover:bg-royal-900/50 transition whitespace-nowrap'
         : 'text-[9px] font-bold px-2 py-1 rounded bg-royal-50 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 border border-royal-200 dark:border-royal-700 hover:bg-royal-100 dark:hover:bg-royal-900/50 transition whitespace-nowrap';
-      return '<button type="button" onclick="event.stopPropagation(); window.openMaintForm(\'' + key.replace(/'/g, "\\'") + '\', \'' + spId.replace(/'/g, "\\'") + '\', ' + ctx.visitNo + ', \'' + ctx.nextDeadlineStr + '\', \'\', ' + ctx.totalExpectedRounds + ', true)" class="' + btnCls + '"><i class="fa-solid fa-calendar-day mr-1"></i>บันทึกวันล้างแผง</button>';
+      return wrap('<button type="button" onclick="event.stopPropagation(); window.openMaintForm(\'' + key.replace(/'/g, "\\'") + '\', \'' + spId.replace(/'/g, "\\'") + '\', ' + ctx.visitNo + ', \'' + ctx.nextDeadlineStr + '\', \'\', ' + ctx.totalExpectedRounds + ', true)" class="' + btnCls + '"><i class="fa-solid fa-calendar-day mr-1"></i>บันทึกวันล้างแผง</button>');
     };
 
     window._maintNwManageState = { groupKey: '', auth: false, filter: '' };
@@ -7778,7 +7787,9 @@ window.toggleMaintSubRows = function(rowId, evt) {
       setTimeout(window.refreshMaintCtxFiles, 50);
     };
 
-    window.openMaintHistory = function(id, phaseName, explicitGroupKey) { 
+    window.openMaintHistory = function(id, phaseName, explicitGroupKey, singleSite) { 
+      window._mhSingleSite = singleSite ? String(id) : '';
+      if (singleSite) { phaseName = null; explicitGroupKey = null; }
       phaseName = phaseName || null; const p = window.getUniqueProjects().find(x => String(x.ID) === String(id)); if(!p) return;
       let pComp = p.Company || p.company || 'UNKNOWN', pProj = p.ShortName || p.ProjectName || p.projectName;
       document.getElementById('mhCompany').innerText = phaseName ? 'กลุ่มเฟส: ' + phaseName : window.withTrialSuffixPlain(pComp, p); 
@@ -7794,9 +7805,9 @@ window.toggleMaintSubRows = function(rowId, evt) {
       let durationYearsStr = p.DurationYears || p.durationYear || p.durationYears || p.DurationYear;
       let isNationwide = window.getProjectCategory(p) === 'nationwide';
       let tC = parseInt(durationCyclesStr) || Math.round(parseFloat(durationYearsStr)*12) || 0;
-var groupTargetIds = window.getMaintGroupTargetIds(p, id, phaseName);
+var groupTargetIds = singleSite ? [String(id)] : window.getMaintGroupTargetIds(p, id, phaseName);
 if (rGroupIdsEl) rGroupIdsEl.value = groupTargetIds.join(',');
-var isGroupView = !!(phaseName || (isNationwide && groupTargetIds.length > 1));
+var isGroupView = singleSite ? false : !!(phaseName || (isNationwide && groupTargetIds.length > 1));
 let recordsRaw = window.getMaintRecordsForProject(p, id, phaseName, groupTargetIds).sort((a,b) => new Date(window.safeParseDate(a.ActualDate)) - new Date(window.safeParseDate(b.ActualDate)));
 let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : recordsRaw.slice();
       records.forEach((m, idx) => { m.displayVisitNo = idx + 1; }); records.sort((a,b) => new Date(window.safeParseDate(b.ActualDate)) - new Date(window.safeParseDate(a.ActualDate)));
@@ -7971,8 +7982,10 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       // รอบที่บันทึกผ่าน workflow: เปิดเป็น workflow ทีละขั้นตอน (ข้อมูลเดิมครบ) ให้แก้ไขแต่ละขั้นได้
       (function() {
         var p0 = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pId); });
-        if (p0 && window.getProjectCategory(p0) === 'nationwide') return;
+        var isNw0 = !!(p0 && window.getProjectCategory(p0) === 'nationwide');
         var wf0 = (linkedWfId && window._mwfGetWorkflow(linkedWfId)) || window._mwfFindCompletedForMaint(pId, vNo, rowId);
+        // Nationwide: รอบที่บันทึกผ่าน workflow ให้เปิดเป็น workflow เช่นกัน; รอบที่บันทึกรายสาขาโดยตรง (ไม่มี workflow) ใช้ฟอร์มแก้ไขรายสาขาเดิม
+        if (isNw0 && !wf0) return;
         if (!wf0) {
           // รอบเก่าที่บันทึกด้วยฟอร์มเดี่ยว (ยังไม่มี workflow): สร้าง workflow จากข้อมูลเดิม แล้วเปิดให้แก้ทีละขั้นตอน
           if (!p0 || !String(rowId || '').trim() || !window.checkAccess(window.projectDeptId(p0))) return;
@@ -7983,7 +7996,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         var dc = p0 && (p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle);
         var dy = p0 && (p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear);
         var tc0 = parseInt(dc) || Math.round(parseFloat(dy) * 12) || 0;
-        var title0 = p0 ? (p0.Phase ? 'กลุ่มเฟส: ' + p0.Phase : (p0.Company || p0.ProjectName || '')) : '';
+        var title0 = p0 ? (isNw0 ? ((p0.MainProjectName || p0.Company || '') + (p0.Phase ? ' · ' + p0.Phase : '')) : (p0.Phase ? 'กลุ่มเฟส: ' + p0.Phase : (p0.Company || p0.ProjectName || ''))) : '';
         window._mwfEditHandled = true;
         window.closeModal('maintHistoryModal');
         window.openMaintWorkflow(wf0.WorkflowID, title0, wf0.VisitNo || vNo, tc0);
@@ -8064,7 +8077,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       if (p) {
         var pack = window.collectMaintHistoryWorkflows(p, rProj, { phaseName: rPhase || null, explicitGroupKey: rGroupKey, groupTargetIds: rIds });
         var wf = pack.completedByVisit[String(base.VisitNo)];
-        if (wf && wf.WorkflowID) wfId = String(wf.WorkflowID);
+        if (wf && wf.WorkflowID && !window._mhSingleSite) wfId = String(wf.WorkflowID);
       }
       return { rows: rows, wfId: wfId };
     };

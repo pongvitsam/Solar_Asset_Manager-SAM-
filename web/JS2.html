@@ -2082,7 +2082,8 @@ window.calcDuration = function(m, s) {
         var main = String(p.MainProjectName || p.mainProjectName || '').trim() || company;
         var phase = String(p.Phase || p.phase || '').trim();
         var key = company + '\u0001' + main + '\u0001' + phase;
-        if (!groups[key]) { groups[key] = { key: key, company: company, main: main, phase: phase, sample: p, ids: {} }; order.push(key); }
+        if (!groups[key]) { groups[key] = { key: key, company: company, main: main, phase: phase, sample: p, projs: [], ids: {} }; order.push(key); }
+        groups[key].projs.push(p);
         groups[key].ids[String(p.ID || p.id || '')] = true;
       });
       return order.map(function(k) { var g = groups[k]; g.count = Object.keys(g.ids).length; return g; })
@@ -2134,7 +2135,8 @@ window.calcDuration = function(m, s) {
       var set = function(id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? '' : v; };
       if (idx === '' || idx == null) {
         window._nwSetLocked(false);
-        ['company', 'mainPNameAdd', 'pPhase', 'pInspector', 'durYear', 'durCycle', 'vendorContract', 'ownerContract'].forEach(function(id) { set(id, ''); });
+        ['company', 'mainPNameAdd', 'pPhase', 'pInspector', 'durYear', 'durCycle', 'vendorContract', 'ownerContract', 'pRemarks'].forEach(function(id) { set(id, ''); });
+        var fc0 = document.getElementById('projExtraFilesAdd'); if (fc0) fc0.innerHTML = '';
         var fm = document.getElementById('mFreqMode'); if (fm) { fm.value = '2 ครั้ง/ปี'; window.toggleFreqInput('add'); }
         return;
       }
@@ -2148,12 +2150,25 @@ window.calcDuration = function(m, s) {
       var deptId = (typeof window.projectDeptId === 'function') ? window.projectDeptId(p) : String(p.DepartmentID || p.departmentId || '');
       var dsel = document.getElementById('department');
       if (dsel && deptId) { dsel.value = deptId; if (dsel.value !== deptId) { for (var i = 0; i < dsel.options.length; i++) { if (dsel.options[i].text === String(p.Department || p.department || '')) { dsel.selectedIndex = i; break; } } } }
-      set('durYear', p.DurationYears || p.durationYear || p.durationYears || '');
-      set('durCycle', p.DurationCycles || p.durationCycle || p.durationCycles || '');
-      set('vendorContract', p.VendorContract || p.vendorContract || '');
-      set('ownerContract', p.OwnerContract || p.ownerContract || '');
-      set('pInspector', p.DefaultInspector || p.defaultInspector || p.inspector || '');
-      var freq = String(p.MaintFreq || p.maintFreq || '').trim();
+      // ค่าแต่ละช่อง: ใช้ค่าแรกที่ไม่ว่างของสาขาในกลุ่ม (กรณีสาขาแรกไม่มีข้อมูล)
+      var pick = function(keys) {
+        var arr = g.projs && g.projs.length ? g.projs : [p];
+        for (var i = 0; i < arr.length; i++) { for (var j = 0; j < keys.length; j++) { var v = arr[i][keys[j]]; if (v != null && String(v).trim() !== '') return v; } }
+        return '';
+      };
+      set('durYear', pick(['DurationYears', 'durationYear', 'durationYears']));
+      set('durCycle', pick(['DurationCycles', 'durationCycle', 'durationCycles']));
+      set('vendorContract', pick(['VendorContract', 'vendorContract']));
+      set('ownerContract', pick(['OwnerContract', 'ownerContract']));
+      set('pInspector', pick(['DefaultInspector', 'defaultInspector', 'inspector']));
+      set('pRemarks', pick(['Remarks', 'remarks']));
+      var fc = document.getElementById('projExtraFilesAdd');
+      if (fc) {
+        fc.innerHTML = '';
+        var pf = pick(['ProjectFiles', 'projectFiles']);
+        try { var arrF = typeof pf === 'string' ? JSON.parse(pf || '[]') : (pf || []); (arrF || []).forEach(function(f) { window.addExistingFileUI('projExtraFilesAdd', f); }); } catch (e) {}
+      }
+      var freq = String(pick(['MaintFreq', 'maintFreq'])).trim();
       var fmEl = document.getElementById('mFreqMode');
       if (fmEl) {
         var n = parseInt(freq, 10);
@@ -2164,7 +2179,7 @@ window.calcDuration = function(m, s) {
       }
       window.refreshProjectInspectorDatalist && window.refreshProjectInspectorDatalist();
       window.refreshNwPhaseList();
-      if (window.showToast) window.showToast('ใส่ข้อมูลกลุ่ม "' + g.main + (g.phase ? ' ' + g.phase : '') + '" แล้ว เพิ่มสาขาย่อยได้เลย');
+      if (window.showToast) window.showToast('ใส่ข้อมูลกลุ่ม "' + g.main + (g.phase ? ' ' + g.phase : '') + '" แล้ว (ระยะเวลา ความถี่ สัญญา ผู้ตรวจ ลิงก์เอกสาร) แก้ไขได้ทุกช่อง');
     };
 
     // 2. ฟังก์ชันสร้างการ์ดกรอกข้อมูลสถานที่ย่อย
@@ -2278,6 +2293,47 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
     `; 
     document.getElementById(containerId).appendChild(div); 
 };
+      window._nwSiteCount = function(arr) { var m = {}; (arr || []).forEach(function(p) { m[p.ProjectName] = 1; }); return Object.keys(m).length; };
+      window.findNwDuplicateSites = function(projectsArray) {
+        var norm = function(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase(); };
+        var meterKeys = function(v) { return String(v || '').split(',').map(function(x) { return norm(String(x).replace(/\([^)]*\)/g, '')); }).filter(Boolean); };
+        var existingByName = {}, existingByMeter = {};
+        (allData.projects || []).forEach(function(p) {
+          var grp = norm(p.Company || p.company) + '|' + norm(window.getMainProjectName(p)) + '|' + norm(p.Phase || p.phase);
+          var nm = norm(p.ProjectName || p.projectName);
+          if (nm) existingByName[grp + '|' + nm] = 1;
+          meterKeys(p.MeterNo || p.meterNo).forEach(function(m) { existingByMeter[m] = String(p.ProjectName || p.projectName || ''); });
+        });
+        // จัดแถวเป็น "สาขา" (แถวแรกของสาขามี MeterDetails, แถวมิเตอร์เพิ่มเติมของสาขาเดียวกันตามมา)
+        var sites = [];
+        projectsArray.forEach(function(p, i) {
+          var start = !sites.length || (Array.isArray(p.MeterDetails) && p.MeterDetails.length > 0);
+          if (start) sites.push({ name: String(p.ProjectName || ''), p: p, rows: [], meters: [] });
+          var st = sites[sites.length - 1];
+          st.rows.push(i);
+          meterKeys(p.MeterNo).forEach(function(m) { if (st.meters.indexOf(m) < 0) st.meters.push(m); });
+        });
+        var seenName = {}, seenMeter = {}, dups = [], dupRows = {};
+        sites.forEach(function(st) {
+          var p = st.p, nm = norm(st.name);
+          var grp = norm(p.Company) + '|' + norm(p.MainProjectName) + '|' + norm(p.Phase);
+          var reason = '';
+          if (existingByName[grp + '|' + nm]) reason = 'ชื่อสาขานี้มีอยู่แล้วในกลุ่มนี้';
+          else if (nm && seenName[nm]) reason = 'ชื่อซ้ำกันเองในไฟล์';
+          else {
+            for (var i = 0; i < st.meters.length && !reason; i++) {
+              var m = st.meters[i];
+              if (existingByMeter[m] != null) reason = 'เลขมิเตอร์ ' + m.toUpperCase() + ' มีอยู่แล้ว' + (existingByMeter[m] ? ' (' + existingByMeter[m] + ')' : '');
+              else if (seenMeter[m]) reason = 'เลขมิเตอร์ ' + m.toUpperCase() + ' ซ้ำกับ ' + seenMeter[m] + ' ในไฟล์';
+            }
+          }
+          if (reason) { dups.push({ name: st.name, reason: reason }); st.rows.forEach(function(i) { dupRows[i] = 1; }); return; }
+          if (nm) seenName[nm] = 1;
+          st.meters.forEach(function(m) { seenMeter[m] = st.name; });
+        });
+        return { total: sites.length, dups: dups, dupRows: dupRows };
+      };
+
       window.handleAdd = async function(e) { 
     e.preventDefault(); 
 
@@ -2415,16 +2471,44 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
             });
         });
 
+        var doSaveBulk = function(arr) {
         google.script.run.withSuccessHandler((res) => { 
             Swal.close(); 
             if(res && res.status === 'error'){ Swal.fire('Error', res.message, 'error'); return;}
-            window.showToast('เพิ่มข้อมูลกลุ่มสำเร็จ'); 
+            window.showToast('เพิ่มข้อมูลกลุ่มสำเร็จ ' + (window._nwSiteCount ? window._nwSiteCount(arr) + ' สาขา' : '')); 
             window.closeModal('addModal'); 
             window.fetchData(); 
         }).withFailureHandler((err) => {
             Swal.close();
             Swal.fire('Error', (err && err.message) || 'บันทึกไม่สำเร็จ', 'error');
-        }).saveProjectBulk(projectsArray); 
+        }).saveProjectBulk(arr);
+        };
+
+        // ตรวจสาขาซ้ำ: ชื่อสาขาซ้ำในกลุ่มเดียวกัน หรือเลขมิเตอร์ซ้ำกับที่มีอยู่แล้ว (รวมซ้ำกันเองในไฟล์)
+        var chk = window.findNwDuplicateSites(projectsArray);
+        var dups = chk.dups;
+        if (!dups.length) { doSaveBulk(projectsArray); return; }
+        var totalSites = chk.total;
+        var remain = projectsArray.filter(function(p, i) { return !chk.dupRows[i]; });
+        var remainSites = totalSites - dups.length;
+        Swal.close();
+        var listHtml = dups.slice(0, 30).map(function(d) { return '• <b>' + window.esc(d.name) + '</b> <span style="color:#94a3b8">— ' + window.esc(d.reason) + '</span>'; }).join('<br>') + (dups.length > 30 ? '<br>… และอีก ' + (dups.length - 30) + ' สาขา' : '');
+        Swal.fire({
+          icon: 'warning',
+          title: 'พบสาขาซ้ำ ' + dups.length + ' จาก ' + totalSites + ' สาขา',
+          html: '<div style="text-align:left;max-height:38vh;overflow:auto;font-size:13px;line-height:1.7">' + listHtml + '</div>' +
+            '<p style="margin-top:.8rem;font-size:13px;text-align:left">' + (remainSites > 0 ? 'เลือก "ข้ามสาขาที่ซ้ำ" เพื่อบันทึกเฉพาะสาขาใหม่ <b>' + remainSites + '</b> สาขา' : 'ทุกสาขาในไฟล์ซ้ำกับที่มีอยู่แล้ว ไม่มีสาขาใหม่ให้บันทึก') + '</p>',
+          showCancelButton: true,
+          showConfirmButton: remainSites > 0,
+          confirmButtonText: 'ข้ามสาขาที่ซ้ำ แล้วบันทึก ' + remainSites + ' สาขา',
+          cancelButtonText: 'ยกเลิก (กลับไปแก้ไข)',
+          confirmButtonColor: '#2563eb',
+          background: window.getMacTheme().bg, color: window.getMacTheme().text
+        }).then(function(r) {
+          if (!r.isConfirmed) return;
+          window.showLoadingOverlay('บันทึกข้อมูล...');
+          doSaveBulk(remain);
+        });
 
     } else {
         // ==========================================
@@ -6547,6 +6631,89 @@ window.exportIncidentLogExcel = function() {
       return rows;
     };
 
+    // แถวขยายของกลุ่ม Nationwide: แสดงสาขาย่อยทุกแห่งพร้อมสถานะ/ปุ่มบันทึกวันล้างรายสาขา
+    window.mcSitesRowHtml = function(r, open, rowHtml) {
+      if (!open) return rowHtml;
+      var sites = (r.g.projects || []).slice().sort(window.sortNwSubSitesByRegion || function() { return 0; });
+      var items = sites.map(function(sp) {
+        var spId = String(sp.ID || sp.id || '').trim();
+        var ctx = window.getNwSubSiteMaintContext(sp);
+        var mine = (allData.maintenance || []).filter(function(m) { return String(m.ProjectID || '').trim() === spId; })
+          .sort(function(a, b) { return new Date(window.safeParseDate(b.ActualDate || b.ScheduledDate)) - new Date(window.safeParseDate(a.ActualDate || a.ScheduledDate)); });
+        var last = mine.length ? (window.formatMaintActualDateDisplay(mine[0]) || '-') : '-';
+        var name = String(sp.ProjectName || sp.projectName || sp.Company || '-').trim();
+        var region = String(sp.PEARegion || sp.peaRegion || '').trim();
+        var full = ctx.washesDone >= ctx.totalExpectedRounds;
+        var auth = window.checkAccess(window.projectDeptId(sp));
+        var st = full ? '<span class="mc-pill k-ok">ครบรอบสัญญา</span>' : (ctx.washesDone ? '<span class="mc-pill k-ok">ทำแล้ว ' + ctx.washesDone + ' ครั้ง</span>' : '<span class="mc-pill k-soon">ยังไม่เคยล้าง</span>');
+        var q = (name + ' ' + region).toLowerCase();
+        return '<tr class="mc-site-row" data-q="' + window.esc(q) + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + '</div>' : '') + '</td>' +
+          '<td>' + st + '</td><td>' + window.esc(last) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
+          '<td>' + ctx.washesDone + '<span class="mc-sub" style="display:inline">/' + ctx.totalExpectedRounds + '</span></td>' +
+          '<td style="text-align:right;white-space:nowrap">' + window.buildNwSubSiteWashBtn(sp, r.key, auth, 'table') + '</td></tr>';
+      }).join('');
+      var panel = '<tr class="mc-sites"><td colspan="6"><div class="mc-sites-box">' +
+        '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' +
+        '<input type="search" placeholder="ค้นหาชื่อสาขา / เขต..." oninput="window.mcFilterSites(this)"></div>' +
+        '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>สถานะ</th><th>ล้างล่าสุด</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
+      return rowHtml + panel;
+    };
+
+    // บันทึกวันล้างให้ "ทุกสาขาที่ยังไม่ครบรอบ" ของเฟสในครั้งเดียว (ภายหลังแก้/ลบ/เพิ่มรายสาขาได้จากปุ่มสาขาย่อย)
+    window.mcBulkPhase = function(r) {
+      var sites = (r.g.projects || []).map(function(sp) {
+        return { sp: sp, id: String(sp.ID || sp.id || '').trim(), ctx: window.getNwSubSiteMaintContext(sp), can: window.checkAccess(window.projectDeptId(sp)) };
+      });
+      var todo = sites.filter(function(x) { return x.can && x.ctx.washesDone < x.ctx.totalExpectedRounds; });
+      var skippedNoAuth = sites.filter(function(x) { return !x.can; }).length;
+      if (!todo.length) { Swal.fire('ไม่มีสาขาที่บันทึกได้', 'ทุกสาขาครบรอบแล้ว หรือคุณไม่มีสิทธิ์แผนกนี้', 'info'); return; }
+      var rec = ''; try { rec = localStorage.getItem('sam_recorder_name') || ''; } catch (e) {}
+      Swal.fire({
+        title: 'บันทึกทั้งเฟส',
+        html: '<div style="text-align:left;font-size:13px">' +
+          '<p style="margin-bottom:.6rem"><b>' + window.esc(r.title || '') + '</b><br>จะบันทึกวันล้างให้ <b>' + todo.length + '</b> สาขา' + (skippedNoAuth ? ' <span style="color:#94a3b8">(ข้าม ' + skippedNoAuth + ' สาขาที่ไม่มีสิทธิ์)</span>' : '') + '<br><span style="color:#64748b;font-size:12px">ภายหลังแก้วันที่/ลบ/เพิ่มรอบรายสาขาได้ที่ปุ่ม "สาขาย่อย"</span></p>' +
+          '<label style="font-weight:700;font-size:12px">วันที่ล้างแผง</label><input id="mcPhaseDate" type="text" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%" placeholder="เลือกวันที่">' +
+          '<label style="font-weight:700;font-size:12px">ผู้บันทึก *</label><input id="mcPhaseRec" type="text" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%" maxlength="120" value="' + window.esc(rec) + '">' +
+          '<label style="font-weight:700;font-size:12px">หมายเหตุ (ไม่บังคับ)</label><input id="mcPhaseRemark" type="text" class="swal2-input" style="margin:.3rem 0 0;width:100%" maxlength="500"></div>',
+        showCancelButton: true, confirmButtonText: 'บันทึก ' + todo.length + ' สาขา', cancelButtonText: 'ยกเลิก',
+        background: window.getMacTheme().bg, color: window.getMacTheme().text,
+        didOpen: function() { if (typeof flatpickr !== 'undefined') window.initFPAndSetDate('mcPhaseDate', new Date()); },
+        preConfirm: function() {
+          var d = String((document.getElementById('mcPhaseDate') || {}).value || '').trim();
+          var who = String((document.getElementById('mcPhaseRec') || {}).value || '').trim();
+          if (!d) { Swal.showValidationMessage('กรุณาเลือกวันที่ล้างแผง'); return false; }
+          if (!who) { Swal.showValidationMessage('กรุณาระบุชื่อผู้บันทึก'); return false; }
+          return { date: d, recorder: who, remark: String((document.getElementById('mcPhaseRemark') || {}).value || '') };
+        }
+      }).then(function(res) {
+        if (!res.isConfirmed) return;
+        var v = res.value;
+        var items = todo.map(function(x) { return { projectId: x.id, visitNo: x.ctx.visitNo, actualDate: v.date, scheduledDate: v.date }; });
+        window.showLoadingOverlay('กำลังบันทึก ' + items.length + ' สาขา...');
+        var payload = { items: items, remarks: v.remark, recorderName: window.rememberRecorderName(v.recorder), userName: window.currentUser.username };
+        window._mwfRpc('bulkUpdateMaintenanceVisits', payload, undefined, function(out) {
+          Swal.close();
+          var failed = (out && out.failed) || [];
+          var nameOf = function(id) { var x = sites.find(function(s) { return s.id === id; }); return window.esc(x ? (x.sp.ProjectName || x.sp.projectName || id) : id); };
+          if (failed.length) {
+            Swal.fire({ title: 'บันทึกสำเร็จ ' + ((out && out.saved) || 0) + ' · ไม่สำเร็จ ' + failed.length, icon: 'warning',
+              html: '<div style="text-align:left;max-height:40vh;overflow:auto;font-size:13px">' + failed.map(function(f) { return '• ' + nameOf(f.projectId) + ' — ' + window.esc(f.message || ''); }).join('<br>') + '</div>' });
+          } else {
+            window.showToast('บันทึกทั้งเฟสสำเร็จ ' + ((out && out.saved) || items.length) + ' สาขา');
+          }
+          window.fetchData();
+        });
+      });
+    };
+
+    window.mcFilterSites = function(inp) {
+      var q = String(inp.value || '').trim().toLowerCase();
+      var box = inp.closest('.mc-sites-box'); if (!box) return;
+      box.querySelectorAll('tr.mc-site-row').forEach(function(tr) {
+        tr.style.display = (!q || String(tr.getAttribute('data-q') || '').indexOf(q) >= 0) ? '' : 'none';
+      });
+    };
+
     window.mcRender = function() {
       var c = document.getElementById('maintCardsContainer');
       var bar = document.getElementById('maintSummaryBar');
@@ -6606,16 +6773,19 @@ window.exportIncidentLogExcel = function() {
             acts += '<button class="mc-btn teal" data-gi="' + idx + '" data-act="start" title="เริ่มแผนติดตาม (workflow)"><i class="fa-solid fa-route"></i>เริ่มแผนติดตาม</button>';
           }
           if (r.isNw && r.activeWf) acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="manage" title="จัดการสาขา"><i class="fa-solid fa-list-check"></i></button>';
+          if (r.isNw && !r.activeWf && r.done < r.totalExpected) acts = '<button class="mc-btn primary" data-gi="' + idx + '" data-act="phaseall" title="บันทึกวันล้างให้ทุกสาขาที่ยังไม่ครบ ในครั้งเดียว (แก้รายสาขาทีหลังได้)"><i class="fa-solid fa-layer-group"></i>บันทึกทั้งเฟส</button>' + acts;
         }
         acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="hist" title="ประวัติบำรุงรักษา"><i class="fa-solid fa-clock-rotate-left"></i>ประวัติ</button>';
+        var sitesOpen = !!(r.isNw && st.sites && st.sites[r.key]);
+        if (r.isNw) acts = '<button class="mc-btn' + (sitesOpen ? ' on' : '') + '" data-gi="' + idx + '" data-act="sites" title="ดูโครงการย่อย / สาขาข้างใน"><i class="fa-solid fa-' + (sitesOpen ? 'chevron-up' : 'list') + '"></i>สาขาย่อย (' + r.nSites + ')</button>' + acts;
         var sub = (r.isNw ? '<span class="mc-mini k-ok" style="background:rgba(37,99,235,.14);color:#2563eb">' + r.nSites + ' สาขา</span> ' : '') + (r.phase ? window.esc(r.phase) : '');
-        return '<tr class="mc-row k-' + r.kind + '" data-co-row="1">' +
+        return window.mcSitesRowHtml(r, sitesOpen, '<tr class="mc-row k-' + r.kind + '" data-co-row="1">' +
           '<td><div class="mc-name">' + window.withTrialSuffixHtml(r.title || '-', r.p0) + '</div>' + (sub ? '<div class="mc-sub">' + sub + '</div>' : '') + '</td>' +
           '<td><span class="mc-pill k-' + r.kind + '">' + window.esc(r.text) + '</span></td>' +
           '<td>' + window.esc(r.lastText) + '</td>' +
           '<td><div class="' + dueCls + '">' + window.esc(r.dueText) + '</div>' + dueRel + '</td>' +
           '<td style="white-space:nowrap"><b>' + r.washThisYear + '</b><span class="mc-sub">/' + r.freq + '</span> <span class="mc-sub" title="ทั้งสัญญา">· ' + r.done + '/' + r.totalExpected + '</span></td>' +
-          '<td><div class="mc-acts">' + acts + '</div></td></tr>';
+          '<td><div class="mc-acts">' + acts + '</div></td></tr>');
       };
 
       var body = '';
@@ -6675,6 +6845,14 @@ window.exportIncidentLogExcel = function() {
           else if (act === 'resume') window.openMaintWorkflow(r.activeWf.WorkflowID, title, r.visitNo, r.totalExpected);
           else if (act === 'manage') window.openMaintNwManage(r.key);
           else if (act === 'hist') window.openMaintHistory(r.p0.ID, r.isNw ? r.phase : null, r.key);
+          else if (act === 'phaseall') window.mcBulkPhase(r);
+          else if (act === 'sites') {
+            st.sites = st.sites || {};
+            st.sites[r.key] = !st.sites[r.key];
+            var sc2 = document.getElementById('maintCardsContainer'); var top2 = sc2 ? sc2.scrollTop : 0;
+            window.mcRender();
+            if (sc2) sc2.scrollTop = top2;
+          }
         }
       });
       root.addEventListener('change', function(ev) {
