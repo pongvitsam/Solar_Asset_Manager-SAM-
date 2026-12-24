@@ -7597,7 +7597,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
         var can = r.canEdit && !r.full;
         var chk = can ? '<input type="checkbox" class="mwnm-chk" data-pid="' + window.esc(spId) + '"' + (state.sel[spId] ? ' checked' : '') + '>' : '<span class="text-slate-300">—</span>';
         var dateCell = can
-          ? '<input type="date" class="mwnm-date p-1.5 rounded-lg border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-xs" data-pid="' + window.esc(spId) + '" value="' + window.esc(state.dates[spId] || '') + '">'
+          ? '<input type="text" class="mwnm-date p-1.5 rounded-lg border border-slate-200 dark:border-slate-600 dark:bg-slate-700 dark:text-white text-xs w-36 cursor-pointer" placeholder="เลือกวันที่" data-pid="' + window.esc(spId) + '" value="' + window.esc(state.dates[spId] || '') + '">'
           : (r.canEdit ? '' : '<span class="text-xs text-slate-400">อ่านอย่างเดียว</span>');
         return '<tr class="border-b border-slate-100 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">' +
           '<td class="px-3 py-2 text-center">' + chk + '</td>' +
@@ -7612,6 +7612,12 @@ window.toggleMaintSubRows = function(rowId, evt) {
         '<th class="px-3 py-3 font-bold">สาขา / สถานที่</th><th class="px-3 py-3 font-bold text-center">ภาค/เขต</th>' +
         '<th class="px-3 py-3 font-bold text-center">ความคืบหน้า</th><th class="px-3 py-3 font-bold text-center">ล้างครั้งล่าสุด</th>' +
         '<th class="px-3 py-3 font-bold text-right">วันล้างแผง</th></tr></thead><tbody>' + rows + '</tbody></table>';
+      // ปฏิทินไทย (พ.ศ.) แทนช่องวันที่ของเบราว์เซอร์ — ค่าจริงยังเป็น Y-m-d เหมือนเดิม
+      if (typeof flatpickr !== 'undefined') {
+        list.querySelectorAll('input.mwnm-date').forEach(function(el) { window.initFPAndSetDate(el, el.value || ''); });
+        var bulkEl = document.getElementById('mwnmBulkDate');
+        if (bulkEl && !bulkEl._flatpickr) window.initFPAndSetDate(bulkEl, bulkEl.value || '');
+      }
       if (!list._mwnmBound) {
         list._mwnmBound = true;
         list.addEventListener('change', function(ev) {
@@ -8032,23 +8038,80 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       setTimeout(window.refreshMaintCtxFiles, 50);
     };
 
+    // รอบเดียวกันของกลุ่มเฟส/ทั่วประเทศ ถูกบันทึกเป็นหลายแถว (หนึ่งแถวต่อโครงการย่อย) และอาจมี workflow ที่ปิดงานแล้วผูกอยู่
+    // จึงต้องลบทุกแถวของรอบนั้น + ยกเลิก workflow ที่ผูก ไม่เช่นนั้นรอบจะโผล่กลับมาหลังลบ
+    window._collectMaintVisitDeleteTargets = function(rowId, pId, visitNo) {
+      var all = allData.maintenance || [];
+      var base = all.find(function(m) { return String(m.RowId || '') === String(rowId); });
+      var rows = [{ rowId: String(rowId), pId: String(pId), visitNo: String(visitNo) }];
+      var wfId = '';
+      if (!base) return { rows: rows, wfId: wfId };
+      var rProj = (document.getElementById('rProjId') || {}).value || pId;
+      var rPhase = (document.getElementById('rPhaseName') || {}).value || '';
+      var rGroupKey = (document.getElementById('rGroupKey') || {}).value || '';
+      var rIds = String((document.getElementById('rGroupTargetIds') || {}).value || '').split(',').map(function(x) { return x.trim(); }).filter(Boolean);
+      var p = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(rProj); });
+      if (p && rIds.length > 1) {
+        var key = function(m) {
+          return String(m.VisitNo || '') + '|' + window.formatForDateInput(m.ActualDate || m.ScheduledDate) + '|' + window.formatForDateInput(m.ActualDateStart || '');
+        };
+        var bk = key(base);
+        rows = window.getMaintRecordsForProject(p, rProj, rPhase || null, rIds)
+          .filter(function(m) { return key(m) === bk && String(m.RowId || '').trim(); })
+          .map(function(m) { return { rowId: String(m.RowId), pId: String(m.ProjectID || pId), visitNo: String(m.VisitNo || visitNo) }; });
+        if (!rows.some(function(x) { return x.rowId === String(rowId); })) rows.push({ rowId: String(rowId), pId: String(pId), visitNo: String(visitNo) });
+      }
+      if (p) {
+        var pack = window.collectMaintHistoryWorkflows(p, rProj, { phaseName: rPhase || null, explicitGroupKey: rGroupKey, groupTargetIds: rIds });
+        var wf = pack.completedByVisit[String(base.VisitNo)];
+        if (wf && wf.WorkflowID) wfId = String(wf.WorkflowID);
+      }
+      return { rows: rows, wfId: wfId };
+    };
+
     window.deleteMaintRecord = function(rowId, pId, visitNo) {
-      Swal.fire({ title: 'ยืนยันการลบประวัติ?', text: 'หากลบประวัตินี้แล้วจะไม่สามารถกู้คืนได้', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30', background: window.getMacTheme().bg, color: window.getMacTheme().text }).then(r => {
+      var t = window._collectMaintVisitDeleteTargets(rowId, pId, visitNo);
+      var extra = t.rows.length > 1 ? ('<br><span class="text-xs">จะลบข้อมูลของรอบนี้ทั้ง ' + t.rows.length + ' โครงการย่อยในกลุ่ม</span>') : '';
+      if (t.wfId) extra += '<br><span class="text-xs">และยกเลิก workflow ที่ผูกกับรอบนี้ (เริ่มบันทึกใหม่ได้)</span>';
+      Swal.fire({ title: 'ยืนยันการลบประวัติ?', html: 'หากลบประวัตินี้แล้วจะไม่สามารถกู้คืนได้' + extra, icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30', background: window.getMacTheme().bg, color: window.getMacTheme().text }).then(r => {
         if(!r.isConfirmed) return;
         window.showLoadingOverlay('กำลังลบข้อมูล...');
-        google.script.run
-          .withSuccessHandler(res => {
-            Swal.close();
-            if(res && res.status === 'error') { Swal.fire('ผิดพลาด', res.message, 'error'); return; }
-            window.showToast('ลบประวัติสำเร็จ');
-            window.closeModal('maintHistoryModal');
-            window.fetchData();
-          })
-          .withFailureHandler(err => {
-            Swal.close();
-            Swal.fire('ผิดพลาด', (err && err.message) || 'ลบไม่สำเร็จ', 'error');
-          })
-          .deleteMaintenanceVisit(rowId, pId, visitNo, window.currentUser.username);
+        var user = window.currentUser.username;
+        var fail = function(err) {
+          Swal.close();
+          Swal.fire('ผิดพลาด', (err && err.message) || 'ลบไม่สำเร็จ', 'error');
+          window.fetchData(null, { forceFull: true });
+        };
+        var finish = function() {
+          Swal.close();
+          window.showToast('ลบประวัติสำเร็จ');
+          window.closeModal('maintHistoryModal');
+          window.fetchData(null, { forceFull: true });
+        };
+        var cancelWf = function() {
+          if (!t.wfId) { finish(); return; }
+          google.script.run
+            .withSuccessHandler(function(res) {
+              if (res && res.status === 'error') { fail({ message: res.message }); return; }
+              finish();
+            })
+            .withFailureHandler(fail)
+            .cancelMaintWorkflow(t.wfId, user);
+        };
+        var i = 0;
+        var next = function() {
+          if (i >= t.rows.length) { cancelWf(); return; }
+          var x = t.rows[i++];
+          google.script.run
+            .withSuccessHandler(function(res) {
+              // แถวที่ถูกลบไปแล้ว ("ไม่พบเรคอร์ด") ให้ข้ามไปได้
+              if (res && res.status === 'error' && String(res.message || '').indexOf('ไม่พบเรคอร์ด') < 0) { fail({ message: res.message }); return; }
+              next();
+            })
+            .withFailureHandler(fail)
+            .deleteMaintenanceVisit(x.rowId, x.pId, x.visitNo, user);
+        };
+        next();
       });
     };
 
