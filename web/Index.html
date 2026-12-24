@@ -1770,9 +1770,14 @@
       </div>
       <form onsubmit="window.handleAdd(event)" class="space-y-6 text-sm text-slate-700 dark:text-slate-300">
         <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          <div id="nwJoinGroupAdd" class="hidden md:col-span-2 bg-purple-50 dark:bg-purple-900/10 p-4 rounded-2xl border border-purple-200 dark:border-purple-800">
+            <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-purple-700 dark:text-purple-300"><i class="fa-solid fa-circle-plus mr-1"></i>เพิ่มสาขาเข้าโครงการ Nationwide ที่มีอยู่แล้ว (เลือกได้ ไม่ต้องพิมพ์ใหม่)</label>
+            <select id="nwJoinSelect" onchange="window.applyNwJoinGroup(this.value)" class="w-full p-3 border border-purple-300 dark:border-purple-700 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-purple-500 font-bold"></select>
+            <p id="nwJoinHint" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5">เลือกกลุ่มแล้วระบบจะใส่ชื่อบริษัท โครงการ เฟส แผนก ระยะเวลา ความถี่ และผู้ตรวจให้อัตโนมัติ เหลือแค่เพิ่มสาขาย่อยด้านล่าง</p>
+          </div>
           <div class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ชื่อบริษัท</label><input type="text" id="company" list="companyList" required class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"><datalist id="companyList"></datalist></div>
           <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-5">
-            <div id="mainProjGroupAdd" class="md:col-span-2"><label id="mainProjLabelAdd" class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-royal-600 dark:text-royal-400">ชื่อโครงการ (แบบสั้นกระชับสำหรับแสดงผล)</label><input type="text" id="mainPNameAdd" required class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ระบุชื่อโครงการ"></div>
+            <div id="mainProjGroupAdd" class="md:col-span-2"><label id="mainProjLabelAdd" class="font-bold block mb-1.5 text-xs uppercase tracking-wide text-royal-600 dark:text-royal-400">ชื่อโครงการ (แบบสั้นกระชับสำหรับแสดงผล)</label><datalist id="nwMainProjList"></datalist><input type="text" id="mainPNameAdd" list="nwMainProjList" oninput="window.refreshNwPhaseList()" required class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="ระบุชื่อโครงการ"></div>
             <div id="subSiteGroupAdd" class="hidden md:col-span-2"><label id="subSiteLabelAdd" class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ชื่อสถานที่ย่อย (Sub-site)</label><input type="text" id="pName" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
           </div>
           
@@ -1783,7 +1788,7 @@
               <option value="nationwide">🌐 ทั่วประเทศ / หลายพื้นที่ (Nationwide)</option>
             </select>
           </div>
-          <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">รูปแบบโครงการ Nationwide</label><input type="text" id="pPhase" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น กปภ. เฟส 1"></div>
+          <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">รูปแบบโครงการ Nationwide</label><datalist id="nwPhaseList"></datalist><input type="text" id="pPhase" list="nwPhaseList" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น กปภ. เฟส 1 (เลือกจากรายการได้)"></div>
           <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">แผนก</label><select id="department" onchange="window.refreshProjectInspectorDatalist()" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></select></div>
          <div>
            <label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">วันที่เริ่มนับงวด 1(วันเริ่มให้บริการ)</label>

@@ -2042,6 +2042,20 @@ window.calcDuration = function(m, s) {
         }
     }
 
+    if (mode === 'add') {
+        var joinBox = document.getElementById('nwJoinGroupAdd');
+        if (joinBox) {
+            if (selValue === 'nationwide') {
+                if (joinBox.classList.contains('hidden')) window.refreshNwJoinOptions();
+                joinBox.classList.remove('hidden');
+            } else {
+                joinBox.classList.add('hidden');
+                var js = document.getElementById('nwJoinSelect');
+                if (js && js.value !== '') { js.value = ''; window._nwSetLocked(false); }
+            }
+        }
+    }
+
     if (!singleCont || !multiCont) return;
 
     if (selValue === 'nationwide') {
@@ -2058,6 +2072,100 @@ window.calcDuration = function(m, s) {
         multiCont.classList.add('hidden');
     }
 };
+
+    // ---- เพิ่มสาขาเข้า Nationwide ที่มีอยู่ (เลือกจากรายการ ไม่ต้องพิมพ์ใหม่) ----
+    window._nwGroupsForAdd = function() {
+      var groups = {}, order = [];
+      (allData.projects || []).forEach(function(p) {
+        if (window.getProjectCategory(p) !== 'nationwide') return;
+        var company = String(p.Company || p.company || '').trim();
+        var main = String(p.MainProjectName || p.mainProjectName || '').trim() || company;
+        var phase = String(p.Phase || p.phase || '').trim();
+        var key = company + '\u0001' + main + '\u0001' + phase;
+        if (!groups[key]) { groups[key] = { key: key, company: company, main: main, phase: phase, sample: p, ids: {} }; order.push(key); }
+        groups[key].ids[String(p.ID || p.id || '')] = true;
+      });
+      return order.map(function(k) { var g = groups[k]; g.count = Object.keys(g.ids).length; return g; })
+        .sort(function(a, b) { return (a.main + a.phase).localeCompare(b.main + b.phase, 'th'); });
+    };
+
+    window._nwSetLocked = function(locked) {
+      ['company', 'mainPNameAdd', 'pPhase'].forEach(function(id) {
+        var el = document.getElementById(id); if (!el) return;
+        el.readOnly = !!locked;
+        el.classList.toggle('bg-slate-100', !!locked);
+        el.classList.toggle('dark:bg-slate-600', !!locked);
+      });
+    };
+
+    window.refreshNwJoinOptions = function() {
+      var sel = document.getElementById('nwJoinSelect'); if (!sel) return;
+      var groups = window._nwGroupsForAdd();
+      window._nwGroupsCache = groups;
+      var html = '<option value="">➕ สร้างโครงการ / เฟสใหม่ (กรอกเอง)</option>';
+      groups.forEach(function(g, i) {
+        var label = g.main + (g.phase ? ' · ' + g.phase : '') + (g.company && g.company !== g.main ? ' — ' + g.company : '') + '  (' + g.count + ' สาขา)';
+        html += '<option value="' + i + '">' + window.esc(label) + '</option>';
+      });
+      sel.innerHTML = html;
+      sel.value = '';
+      var ml = document.getElementById('nwMainProjList');
+      if (ml) {
+        var seen = {}, o = '';
+        groups.forEach(function(g) { if (!seen[g.main]) { seen[g.main] = 1; o += '<option value="' + window.esc(g.main) + '">'; } });
+        ml.innerHTML = o;
+      }
+      window.refreshNwPhaseList();
+    };
+
+    window.refreshNwPhaseList = function() {
+      var pl = document.getElementById('nwPhaseList'); if (!pl) return;
+      var mainEl = document.getElementById('mainPNameAdd');
+      var main = mainEl ? mainEl.value.trim() : '';
+      var seen = {}, o = '';
+      (window._nwGroupsCache || []).forEach(function(g) {
+        if (main && g.main !== main) return;
+        if (g.phase && !seen[g.phase]) { seen[g.phase] = 1; o += '<option value="' + window.esc(g.phase) + '">'; }
+      });
+      pl.innerHTML = o;
+    };
+
+    window.applyNwJoinGroup = function(idx) {
+      var set = function(id, v) { var el = document.getElementById(id); if (el) el.value = v == null ? '' : v; };
+      if (idx === '' || idx == null) {
+        window._nwSetLocked(false);
+        ['company', 'mainPNameAdd', 'pPhase', 'pInspector', 'durYear', 'durCycle', 'vendorContract', 'ownerContract'].forEach(function(id) { set(id, ''); });
+        var fm = document.getElementById('mFreqMode'); if (fm) { fm.value = '2 ครั้ง/ปี'; window.toggleFreqInput('add'); }
+        return;
+      }
+      var g = (window._nwGroupsCache || [])[parseInt(idx, 10)];
+      if (!g) return;
+      var p = g.sample;
+      set('company', g.company);
+      set('mainPNameAdd', g.main);
+      set('pPhase', g.phase);
+      window._nwSetLocked(true);
+      var deptId = (typeof window.projectDeptId === 'function') ? window.projectDeptId(p) : String(p.DepartmentID || p.departmentId || '');
+      var dsel = document.getElementById('department');
+      if (dsel && deptId) { dsel.value = deptId; if (dsel.value !== deptId) { for (var i = 0; i < dsel.options.length; i++) { if (dsel.options[i].text === String(p.Department || p.department || '')) { dsel.selectedIndex = i; break; } } } }
+      set('durYear', p.DurationYears || p.durationYear || p.durationYears || '');
+      set('durCycle', p.DurationCycles || p.durationCycle || p.durationCycles || '');
+      set('vendorContract', p.VendorContract || p.vendorContract || '');
+      set('ownerContract', p.OwnerContract || p.ownerContract || '');
+      set('pInspector', p.DefaultInspector || p.defaultInspector || p.inspector || '');
+      var freq = String(p.MaintFreq || p.maintFreq || '').trim();
+      var fmEl = document.getElementById('mFreqMode');
+      if (fmEl) {
+        var n = parseInt(freq, 10);
+        if (freq && /^\d+$/.test(freq) && n > 0) { fmEl.value = 'custom'; set('mFreqVal', n); }
+        else { fmEl.value = '2 ครั้ง/ปี'; }
+        window.toggleFreqInput('add');
+        if (fmEl.value === 'custom') set('mFreqVal', n);
+      }
+      window.refreshProjectInspectorDatalist && window.refreshProjectInspectorDatalist();
+      window.refreshNwPhaseList();
+      if (window.showToast) window.showToast('ใส่ข้อมูลกลุ่ม "' + g.main + (g.phase ? ' ' + g.phase : '') + '" แล้ว เพิ่มสาขาย่อยได้เลย');
+    };
 
     // 2. ฟังก์ชันสร้างการ์ดกรอกข้อมูลสถานที่ย่อย
 window.addSiteRow = function(containerId, data = null) {
@@ -3583,6 +3691,9 @@ window.handleEditProject = async function(e) {
       
       // 2. รีเซ็ต Dropdown รูปแบบสัญญากลับเป็น Single เสมอ
       document.getElementById('pType').value = 'single';
+      if (typeof window._nwSetLocked === 'function') window._nwSetLocked(false);
+      var nwJoinBoxReset = document.getElementById('nwJoinGroupAdd');
+      if (nwJoinBoxReset) nwJoinBoxReset.classList.add('hidden');
 
       // 3. รีเซ็ตวันที่และตั้งค่าความถี่
       window.initFPAndSetDate('startDate', new Date());
