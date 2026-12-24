@@ -1014,6 +1014,15 @@ pub fn migrate_maint_workflow_disk_files(conn: &Connection, wf_id: &str, maint_r
     migrate_files_between_contexts(conn, &global_root(), pid, FILE_CAT_MAINT_WORKFLOW, wf, FILE_CAT_MAINTENANCE, row)
 }
 
+/// ย้ายไฟล์ของประวัติบำรุงรักษากลับเป็นไฟล์ของ workflow (ใช้ตอนเปิดแก้ไข workflow ที่ปิดงานแล้ว)
+pub fn migrate_maint_disk_files_back_to_workflow(conn: &Connection, wf_id: &str, maint_row_id: &str, project_id: &str) -> R<()> {
+    let (wf, row, pid) = (wf_id.trim(), maint_row_id.trim(), project_id.trim());
+    if wf.is_empty() || row.is_empty() || pid.is_empty() {
+        return Ok(());
+    }
+    migrate_files_between_contexts(conn, &global_root(), pid, FILE_CAT_MAINTENANCE, row, FILE_CAT_MAINT_WORKFLOW, wf)
+}
+
 /// Go: migrateLicenseFilesToHistory
 pub fn migrate_license_files_to_history(conn: &Connection, project_id: &str, license_id: &str, hist_id: &str) -> R<()> {
     let (pid, lic, hist) = (project_id.trim(), license_id.trim(), hist_id.trim());

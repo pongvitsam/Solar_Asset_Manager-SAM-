@@ -322,7 +322,32 @@ pub fn complete_maint_workflow(ctx: &Ctx, conn: &Connection, data: &JMap, user_n
     m.insert("files".into(), json!(merged));
     m.insert("cycleMatched".into(), json!(to_string(g("cycleMatched"))));
     m.insert("userName".into(), json!(user_name));
-    let res = crate::projects::update_maintenance_visit(ctx, conn, &m)?;
+    // ปิดงานซ้ำหลังเปิดแก้ไข: รอบนี้มีแถวประวัติอยู่แล้ว ต้องอัปเดตแถวเดิมรายโครงการ (ถ้าส่งแบบไม่มี rowId จะถูกตีความเป็นการเพิ่มซ้ำ → "วันเข้าปฏิบัติงานนี้มีการบันทึกไว้แล้ว")
+    let existing: Vec<(String, String)> = if target_list.len() > 1 && !visit_no.is_empty() {
+        let mut out = Vec::new();
+        for pid in &target_list {
+            let r: Option<String> = conn
+                .query_row("SELECT row_id FROM maintenance WHERE project_id=? AND visit_no=? ORDER BY row_id LIMIT 1", params![pid, visit_no], |r| col_s(r, 0))
+                .optional()?;
+            if let Some(rid) = r { if !rid.trim().is_empty() { out.push((pid.clone(), rid.trim().to_string())); } }
+        }
+        out
+    } else { Vec::new() };
+    let res = if existing.is_empty() {
+        crate::projects::update_maintenance_visit(ctx, conn, &m)?
+    } else {
+        let mut last = ok_status();
+        for pid in &target_list {
+            let mut mm = m.clone();
+            mm.insert("projectId".into(), json!(pid));
+            mm.insert("targetProjectIds".into(), json!([pid]));
+            if let Some((_, rid)) = existing.iter().find(|(p, _)| p == pid) { mm.insert("rowId".into(), json!(rid)); }
+            let r = crate::projects::update_maintenance_visit(ctx, conn, &mm)?;
+            if to_string(&r["status"]) == "error" { return Ok(r); }
+            last = r;
+        }
+        last
+    };
     if to_string(&res["status"]) == "error" { return Ok(res); }
     let mut maint_row_id = String::new();
     if !primary.is_empty() && !visit_no.is_empty() {
@@ -364,6 +389,16 @@ pub fn reopen_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
     let Some((dept, status)) = row else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
     if status != "completed" { return Ok(denied("workflow นี้ยังไม่ได้ปิดงาน")); }
+    // ตอนปิดงาน ไฟล์ถูกย้ายไปผูกกับประวัติ (maintenance) → ย้ายกลับมาที่ workflow เพื่อให้เห็น/แก้ไข/ลบไฟล์ได้
+    let wf_row: Option<(String, String)> = conn
+        .query_row("SELECT target_project_ids,maint_row_id FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?)))
+        .optional()?;
+    if let Some((targets, row_id)) = wf_row {
+        let primary = targets.split(',').next().unwrap_or("").trim().to_string();
+        if !primary.is_empty() && !row_id.trim().is_empty() {
+            let _ = crate::files::migrate_maint_disk_files_back_to_workflow(conn, workflow_id, row_id.trim(), &primary);
+        }
+    }
     conn.execute("UPDATE maint_workflow SET status='in_progress',completed_at='' WHERE workflow_id=?", params![workflow_id])?;
     log_action(conn, "MAINT_WORKFLOW", &format!("เปิดแก้ไข workflow {}", workflow_id), user_name);
     Ok(ok_status())

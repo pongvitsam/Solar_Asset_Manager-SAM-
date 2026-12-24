@@ -6645,17 +6645,20 @@ window.exportIncidentLogExcel = function() {
         var region = String(sp.PEARegion || sp.peaRegion || '').trim();
         var full = ctx.washesDone >= ctx.totalExpectedRounds;
         var auth = window.checkAccess(window.projectDeptId(sp));
+        var dId = String(window.projectDeptId(sp) || '').trim();
+        var dObj = (allData.departments || []).filter(function(d) { return String(d.id || d.ID || '').trim() === dId; })[0];
+        var dName = dObj ? String(dObj.name || dObj.Name || dId) : (dId || '-');
         var st = full ? '<span class="mc-pill k-ok">ครบรอบสัญญา</span>' : (ctx.washesDone ? '<span class="mc-pill k-ok">ทำแล้ว ' + ctx.washesDone + ' ครั้ง</span>' : '<span class="mc-pill k-soon">ยังไม่เคยล้าง</span>');
-        var q = (name + ' ' + region).toLowerCase();
+        var q = (name + ' ' + region + ' ' + dName).toLowerCase();
         return '<tr class="mc-site-row" data-q="' + window.esc(q) + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + '</div>' : '') + '</td>' +
-          '<td>' + st + '</td><td>' + window.esc(last) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
+          '<td><span class="mc-dept">' + window.esc(dName) + '</span></td><td>' + st + '</td><td>' + window.esc(last) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
           '<td>' + ctx.washesDone + '<span class="mc-sub" style="display:inline">/' + ctx.totalExpectedRounds + '</span></td>' +
           '<td style="text-align:right;white-space:nowrap">' + window.buildNwSubSiteWashBtn(sp, r.key, auth, 'table') + '</td></tr>';
       }).join('');
-      var panel = '<tr class="mc-sites"><td colspan="6"><div class="mc-sites-box">' +
+      var panel = '<tr class="mc-sites"><td colspan="7"><div class="mc-sites-box">' +
         '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' +
-        '<input type="search" placeholder="ค้นหาชื่อสาขา / เขต..." oninput="window.mcFilterSites(this)"></div>' +
-        '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>สถานะ</th><th>ล้างล่าสุด</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
+        '<input type="search" placeholder="ค้นหาชื่อสาขา / เขต / แผนก..." oninput="window.mcFilterSites(this)"></div>' +
+        '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>แผนก</th><th>สถานะ</th><th>ล้างล่าสุด</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
       return rowHtml + panel;
     };
 
