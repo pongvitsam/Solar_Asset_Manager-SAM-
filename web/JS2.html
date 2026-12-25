@@ -4494,7 +4494,7 @@ window.getMaintRecordBillingCycle = function(m, p) {
     if (!proj) return '';
     var startD = proj.StartDate || proj.startDate;
     if (!startD) return '';
-    var dateForCycle = m.ActualDate || m.actualDate || m.ScheduledDate || m.scheduledDate;
+    var dateForCycle = m.RoundActualDate || m.ActualDate || m.actualDate || m.ScheduledDate || m.scheduledDate;
     if (!dateForCycle) return '';
     var cycle = window.calculateBillingCycle(startD, dateForCycle, proj.MeterDetails) + window.getCycleOverrideOffset(proj.ID, proj.SubIDs);
     return cycle > 0 ? String(cycle) : '';
@@ -4703,7 +4703,7 @@ window.exportAllDataExcel = function() {
             'ProjectID': m.ProjectID || m.projectId || '',
             'ครั้งที่': m.VisitNo || m.visitNo || '',
             'วันที่กำหนด': window.formatDateTH(m.ScheduledDate || m.scheduledDate),
-            'วันเข้าปฏิบัติงาน': window.formatMaintActualDateDisplay(m),
+            'วันเข้าปฏิบัติงาน': window.formatMaintActualDateDisplay(window.siteVisitView(m)),
             'งวดที่ตรง': window.getMaintRecordBillingCycle(m, (allData.projects || []).find(function(p) { return String(p.ID) === String(m.ProjectID || m.projectId || ''); })) || '',
             'หมายเหตุ': m.Remarks || m.remarks || '',
             'RowId': m.RowId || m.rowId || ''

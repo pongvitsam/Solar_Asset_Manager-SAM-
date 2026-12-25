@@ -7495,6 +7495,12 @@ window.toggleMaintSubRows = function(rowId, evt) {
       return (allData.maintenance || []).filter(function(m) { return String(m.ProjectID || '').trim() === spId; })
         .sort(function(a, b) { return vn(b) - vn(a); });
     };
+    // มุมมองรายสาขา: ถ้าระบุวันล้างจริงแล้วใช้วันนั้น ถ้ายังไม่ระบุใช้ช่วงของทั้งเฟส
+    // RoundActualDate = วันของรอบเดิม ใช้คำนวณงวดจ่ายเงินและปีสัญญา (ไม่เปลี่ยนตามวันของสาขา)
+    window.siteVisitView = function(m) {
+      if (!m || !String(m.SiteActualDate || '').trim()) return m;
+      return Object.assign({}, m, { ActualDate: m.SiteActualDate, ActualDateStart: m.SiteActualDateStart || '', RoundActualDate: m.ActualDate || m.ScheduledDate });
+    };
     window.formatSiteActualDisplay = function(m) {
       return window.formatMaintActualDateDisplay({ ActualDate: m.SiteActualDate, ActualDateStart: m.SiteActualDateStart });
     };
@@ -7732,7 +7738,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
           var sorted = relMaint.slice().sort(function(a, b) {
             return new Date(window.safeParseDate(b.ActualDate || b.ScheduledDate)) - new Date(window.safeParseDate(a.ActualDate || a.ScheduledDate));
           });
-          lastWash = window.formatMaintActualDateDisplay(sorted[0]) || '-';
+          lastWash = window.formatMaintActualDateDisplay(window.siteVisitView(sorted[0])) || '-';
         }
         var progress = r.ctx.washesDone + '/' + r.ctx.totalExpectedRounds;
         var badge = r.full
@@ -8044,7 +8050,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           let recorderDisp = m.RecorderName ? ' <span class="text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-regular fa-user mr-0.5"></i>ผู้บันทึก: ' + window.esc(m.RecorderName) + '</span>' : '';
           let wfStatusDisp = recorderDisp + (linkedWf ? ' <span class="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm"><i class="fa-solid fa-route mr-0.5"></i>' + window.esc(window.getMaintWorkflowShortStatus(linkedWf)) + '</span>' : '');
           if (window._histSingleSiteId && m.SiteActualDate) {
-            wfStatusDisp += ' <span class="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-solid fa-calendar-day mr-0.5"></i>วันล้างจริงสาขานี้: ' + window.esc(window.formatSiteActualDisplay(m)) + (m.SiteRemarks ? ' · ' + window.esc(m.SiteRemarks) : '') + '</span>';
+            wfStatusDisp += ' <span class="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-solid fa-calendar-day mr-0.5"></i>ช่วงล้างของทั้งเฟส: ' + window.esc(window.formatMaintActualDateDisplay(m)) + (m.SiteRemarks ? ' · ' + window.esc(m.SiteRemarks) : '') + '</span>';
           }
 
           let rowIdSafe = window.esc(m.RowId || '').replace(/'/g, "\\'");
@@ -8066,7 +8072,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
             '<button onclick="window.deleteMaintRecord(\'' + rowIdSafe + '\', \'' + mProjIdSafe + '\', \'' + safeVNo + '\')" class="text-rose-500 hover:bg-rose-100 dark:hover:bg-slate-600 p-2 rounded-lg transition" title="ลบ"><i class="fa-solid fa-trash"></i></button>' +
           '</div>' : '';
 
-          listHtml += '<div class="bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 p-5 rounded-2xl mb-4 shadow-sm"><div class="flex justify-between items-center mb-3"><div class="font-black text-emerald-600 dark:text-emerald-400 text-base flex items-center gap-2"><i class="fa-solid fa-check-circle"></i> รอบการบำรุงรักษาที่ ' + (m.displayVisitNo || m.VisitNo) + '</div>' + actionBtns + '</div><p class="text-xs text-slate-500 dark:text-slate-300 mb-3 flex flex-wrap items-center gap-y-2">วันที่เข้าปฏิบัติงาน: <span class="text-slate-800 dark:text-white font-bold ml-1 text-sm bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-600">' + window.formatMaintActualDateDisplay(m) + '</span>' + cycleDisplay + wfStatusDisp + '</p>' + filesHtml + '</div>';
+          listHtml += '<div class="bg-slate-50 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 p-5 rounded-2xl mb-4 shadow-sm"><div class="flex justify-between items-center mb-3"><div class="font-black text-emerald-600 dark:text-emerald-400 text-base flex items-center gap-2"><i class="fa-solid fa-check-circle"></i> รอบการบำรุงรักษาที่ ' + (m.displayVisitNo || m.VisitNo) + '</div>' + actionBtns + '</div><p class="text-xs text-slate-500 dark:text-slate-300 mb-3 flex flex-wrap items-center gap-y-2">วันที่เข้าปฏิบัติงาน: <span class="text-slate-800 dark:text-white font-bold ml-1 text-sm bg-white dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-600">' + window.formatMaintActualDateDisplay(isGroupView ? m : window.siteVisitView(m)) + '</span>' + cycleDisplay + wfStatusDisp + '</p>' + filesHtml + '</div>';
         });
         document.getElementById('mhList').innerHTML = listHtml || '<p class="text-center text-slate-400 py-10 font-bold">ไม่มีประวัติ</p>';
         window.bindMaintHistoryFilePreview();
@@ -8386,7 +8392,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       wfPack.inProgress.forEach(function(w) { activeWfByVisit[String(w.VisitNo)] = w; });
 
       const pdfRecordsRaw = window.getMaintRecordsForProject(p, pId, phaseName, groupTargetIds).sort((a, b) => new Date(window.safeParseDate(a.ActualDate)) - new Date(window.safeParseDate(b.ActualDate)));
-      const pdfRecords = (isGroupView ? window.dedupeMaintRecordsByVisitDate(pdfRecordsRaw) : pdfRecordsRaw.slice());
+      const pdfRecords = (isGroupView ? window.dedupeMaintRecordsByVisitDate(pdfRecordsRaw) : pdfRecordsRaw.map(window.siteVisitView));
 
       pdfRecords.forEach((m, idx) => { m.displayVisitNo = idx + 1; });
       let projectStartD = p.StartDate || p.startDate;
@@ -8478,7 +8484,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           let periodLabel = `ปีที่ ${i + 1} <br><span style="font-size:10px; font-weight:normal; color:#64748b; white-space:nowrap; display:inline-block;">(${sMonthTh} ${sYearTh} - ${eMonthTh} ${eYearTh})</span>`;
 
           let washesInPeriod = pdfRecords.filter(m => {
-            let d = window.safeParseDate(m.ActualDate || m.ScheduledDate);
+            let d = window.safeParseDate(m.RoundActualDate || m.ActualDate || m.ScheduledDate);
             if (!d || isNaN(d.getTime())) return false;
             return d >= currentStart && d <= currentEnd;
           });
