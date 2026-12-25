@@ -2908,6 +2908,8 @@ document.addEventListener("DOMContentLoaded", function() {
         }
         if (r.settings) allData.settings = r.settings || {};
         if (r.cycleOverrides !== undefined) allData.cycleOverrides = r.cycleOverrides || {};
+        if (r.careOwners !== undefined) allData.careOwners = r.careOwners || {};
+        if (r.careModes !== undefined) allData.careModes = r.careModes || {};
         if (r.cycleOverrideMeta !== undefined) allData.cycleOverrideMeta = r.cycleOverrideMeta || {};
         window.normalizeCycleOverrideData();
         if (r.logs) allData.logs = r.logs || [];
@@ -2918,7 +2920,7 @@ document.addEventListener("DOMContentLoaded", function() {
           projects: r.projects || [], companies: r.companies || [], departments: r.departments || [], statuses: r.statuses || {},
           maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteActualDateStart: m.SiteActualDateStart || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' })),
           maintWorkflows: r.maintWorkflows || [],
-          logs: r.logs || [], auditLogs: r.auditLogs || [], cycleOverrides: r.cycleOverrides || {}, cycleOverrideMeta: r.cycleOverrideMeta || {}, settings: r.settings || {},
+          logs: r.logs || [], auditLogs: r.auditLogs || [], careOwners: r.careOwners || {}, careModes: r.careModes || {}, cycleOverrides: r.cycleOverrides || {}, cycleOverrideMeta: r.cycleOverrideMeta || {}, settings: r.settings || {},
           licenseTypes: r.licenseTypes || [], projectLicenses: r.projectLicenses || [], projectLicenseHistory: r.projectLicenseHistory || [], projectIncidents: r.projectIncidents || [],
           projectDeleteRequests: r.projectDeleteRequests || [],
           statusesPartial: !!(r.statusesPartial || (usedPartialOpts && r.statusesPartial !== false)),

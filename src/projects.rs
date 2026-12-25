@@ -63,6 +63,18 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
             let conn = ctx.db()?;
             bulk_update_maintenance_visits(ctx, &conn, &arg_map(args, 0))
         })(),
+        "setCareGroup" => (|| {
+            let conn = ctx.db()?;
+            set_care_group(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1))
+        })(),
+        "setCareMode" => (|| {
+            let conn = ctx.db()?;
+            set_care_mode(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1))
+        })(),
+        "setCareOwner" => (|| {
+            let conn = ctx.db()?;
+            set_care_owner(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1))
+        })(),
         "setMaintenanceSiteActual" => (|| {
             let conn = ctx.db()?;
             set_maintenance_site_actual(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1))
@@ -327,7 +339,7 @@ pub fn normalize_actual_date_key(val: &str) -> String {
 // ------------------------------------------------------------------ list*
 
 pub fn list_projects(conn: &Connection) -> R<Value> {
-    let mut st = conn.prepare("SELECT id,company,project_name,project_type,main_project_name,short_name,phase,department,COALESCE(department_id,''),start_date,kwp,COALESCE(actual_kwp,''),pea_region,duration_years,duration_cycles,maint_freq,lat,lng,meter_no,rule_type,rule_value,vendor_contract,vendor_files,owner_contract,owner_files,default_inspector,project_files,remarks,COALESCE(trial_period,0) FROM projects")?;
+    let mut st = conn.prepare("SELECT id,company,project_name,project_type,main_project_name,short_name,phase,department,COALESCE(department_id,''),start_date,kwp,COALESCE(actual_kwp,''),pea_region,duration_years,duration_cycles,maint_freq,lat,lng,meter_no,rule_type,rule_value,vendor_contract,vendor_files,owner_contract,owner_files,default_inspector,project_files,remarks,COALESCE(trial_period,0),COALESCE(care_group,'') FROM projects")?;
     let mut rows = st.query([])?;
     let mut out = vec![];
     while let Some(r) = rows.next()? {
@@ -343,7 +355,7 @@ pub fn list_projects(conn: &Connection) -> R<Value> {
             "DurationYears": v[13], "DurationCycles": v[14], "MaintFreq": v[15], "Lat": v[16], "Lng": v[17],
             "MeterNo": v[18], "RuleType": v[19], "RuleValue": v[20], "VendorContract": v[21], "VendorFiles": v[22],
             "OwnerContract": v[23], "OwnerFiles": v[24], "DefaultInspector": v[25], "ProjectFiles": v[26],
-            "Remarks": v[27], "TrialPeriod": trial, "trialPeriod": trial,
+            "Remarks": v[27], "TrialPeriod": trial, "trialPeriod": trial, "CareGroup": col_str(r, 29)?,
         }));
     }
     Ok(vec_or_null(out))
@@ -512,6 +524,8 @@ pub fn get_all_data(ctx: &Ctx, opts: &JMap) -> Res {
     out.insert("maintWorkflows".into(), maint_workflows);
     out.insert("companies".into(), json!(companies));
     out.insert("cycleOverrides".into(), cycle_overrides);
+    out.insert("careOwners".into(), list_care_owners(conn)?);
+    out.insert("careModes".into(), list_care_modes(conn)?);
     out.insert("cycleOverrideMeta".into(), cycle_override_meta);
     out.insert("settings".into(), Value::Object(settings));
     out.insert("licenseTypes".into(), license_types);
@@ -1076,6 +1090,109 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
     log_action(conn, "แก้ไขบำรุงรักษา", &format!("อัปเดตรอบ {}", g("visitNo")), &user_name);
     log_audit_record(conn, &user_name, "MAINTENANCE", &row_id, "UPDATE", &format!("visitNo={}", g("visitNo")));
     crate::notifications::trigger_notification_eval(ctx, "maintenance");
+    Ok(ok_status())
+}
+
+/// ผู้ดูแลต่อกลุ่ม: { เฟส: { กลุ่ม: ชื่อ } }
+pub fn list_care_owners(conn: &Connection) -> R<Value> {
+    let mut st = conn.prepare("SELECT phase,care_group,owner FROM care_owners")?;
+    let mut rows = st.query([])?;
+    let mut out = JMap::new();
+    while let Some(r) = rows.next()? {
+        let phase = out.entry(col_str(r, 0)?).or_insert_with(|| json!({}));
+        phase[col_str(r, 1)?] = json!(col_str(r, 2)?);
+    }
+    Ok(Value::Object(out))
+}
+
+/// วิธีแบ่งกลุ่มของแต่ละงาน: { เฟส: mode } — ไม่มีแถว = ตามภาค
+pub fn list_care_modes(conn: &Connection) -> R<Value> {
+    let mut st = conn.prepare("SELECT phase,mode FROM care_modes")?;
+    let mut rows = st.query([])?;
+    let mut out = JMap::new();
+    while let Some(r) = rows.next()? {
+        out.insert(col_str(r, 0)?, json!(col_str(r, 1)?));
+    }
+    Ok(Value::Object(out))
+}
+
+const CARE_MODES: [&str; 5] = ["region", "district", "dept", "manual", "none"];
+
+pub fn set_care_mode(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &str) -> Res {
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    let phase: String = data.get("phase").map(to_string).unwrap_or_default().trim().chars().take(200).collect();
+    let mode = data.get("mode").map(to_string).unwrap_or_default();
+    if !CARE_MODES.contains(&mode.as_str()) {
+        return Ok(denied("วิธีแบ่งกลุ่มไม่ถูกต้อง"));
+    }
+    let mut st = conn.prepare("SELECT id FROM projects WHERE phase=?")?;
+    let ids = st.query_map(params![phase], |r| col_str(r, 0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    if phase.is_empty() || ids.is_empty() {
+        return Ok(denied("ไม่พบโครงการในเฟสนี้"));
+    }
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &ids)? {
+        return Ok(d);
+    }
+    conn.execute("INSERT INTO care_modes(phase,mode) VALUES(?,?) ON CONFLICT(phase) DO UPDATE SET mode=excluded.mode", params![phase, mode])?;
+    log_action(conn, "กลุ่มดูแล", &format!("{} วิธีแบ่งกลุ่ม={}", phase, mode), user_name);
+    Ok(ok_status())
+}
+
+/// ย้ายสาขาที่เลือกไปกลุ่มดูแล — ชื่อกลุ่มว่าง = กลับไปจัดตามเขต
+pub fn set_care_group(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &str) -> Res {
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    let ids: Vec<String> = match data.get("projectIds") {
+        Some(Value::Array(a)) => a.iter().map(|v| to_string(v).trim().to_string()).filter(|v| !v.is_empty()).collect(),
+        _ => vec![],
+    };
+    if ids.is_empty() {
+        return Ok(denied("ไม่ได้เลือกสาขา"));
+    }
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &ids)? {
+        return Ok(d);
+    }
+    let group: String = data.get("group").map(to_string).unwrap_or_default().trim().chars().take(80).collect();
+    let tx = conn.unchecked_transaction()?;
+    for id in &ids {
+        tx.execute("UPDATE projects SET care_group=? WHERE id=?", params![group, id])?;
+    }
+    tx.commit()?;
+    log_action(conn, "กลุ่มดูแล", &format!("ย้าย {} สาขา -> {}", ids.len(), if group.is_empty() { "ตามเขต" } else { &group }), user_name);
+    log_audit_record(conn, user_name, "PROJECT", &ids.join(","), "UPDATE", "careGroup");
+    Ok(ok_status())
+}
+
+/// ชื่อผู้ดูแลของ เฟส + กลุ่ม (ว่าง = ลบ)
+pub fn set_care_owner(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &str) -> Res {
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    let g = |k: &str, n: usize| -> String { data.get(k).map(to_string).unwrap_or_default().trim().chars().take(n).collect() };
+    let (phase, group, owner) = (g("phase", 200), g("group", 80), g("owner", 120));
+    if phase.is_empty() || group.is_empty() {
+        return Ok(denied("ไม่ได้ระบุเฟสหรือกลุ่ม"));
+    }
+    let mut st = conn.prepare("SELECT id FROM projects WHERE phase=?")?;
+    let ids = st.query_map(params![phase], |r| col_str(r, 0))?.collect::<rusqlite::Result<Vec<_>>>()?;
+    if ids.is_empty() {
+        return Ok(denied("ไม่พบโครงการในเฟสนี้"));
+    }
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &ids)? {
+        return Ok(d);
+    }
+    if owner.is_empty() {
+        conn.execute("DELETE FROM care_owners WHERE phase=? AND care_group=?", params![phase, group])?;
+    } else {
+        conn.execute("INSERT INTO care_owners(phase,care_group,owner) VALUES(?,?,?) ON CONFLICT(phase,care_group) DO UPDATE SET owner=excluded.owner", params![phase, group, owner])?;
+    }
+    log_action(conn, "กลุ่มดูแล", &format!("{} / {} ผู้ดูแล={}", phase, group, owner), user_name);
     Ok(ok_status())
 }
 

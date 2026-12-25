@@ -6636,7 +6636,8 @@ window.exportIncidentLogExcel = function() {
       if (!open) return rowHtml;
       var sites = (r.g.projects || []).slice().sort(window.sortNwSubSitesByRegion || function() { return 0; });
       var nNoActual = 0;
-      var items = sites.map(function(sp) {
+      var byGroup = {};
+      sites.forEach(function(sp) {
         var spId = String(sp.ID || sp.id || '').trim();
         var ctx = window.getNwSubSiteMaintContext(sp);
         var mine = (allData.maintenance || []).filter(function(m) { return String(m.ProjectID || '').trim() === spId; })
@@ -6650,18 +6651,27 @@ window.exportIncidentLogExcel = function() {
         var dObj = (allData.departments || []).filter(function(d) { return String(d.id || d.ID || '').trim() === dId; })[0];
         var dName = dObj ? String(dObj.name || dObj.Name || dId) : (dId || '-');
         var st = full ? '<span class="mc-pill k-ok">ครบรอบสัญญา</span>' : (ctx.washesDone ? '<span class="mc-pill k-ok">ทำแล้ว ' + ctx.washesDone + ' ครั้ง</span>' : '<span class="mc-pill k-soon">ยังไม่เคยล้าง</span>');
-        var q = (name + ' ' + region + ' ' + dName).toLowerCase();
+        var group = window.careGroupOf(sp), owner = window.careOwnerOf(sp.Phase || sp.phase, group);
+        var q = (name + ' ' + region + ' ' + dName + ' ' + group + ' ' + owner).toLowerCase();
         var vr = window.getSiteVisitRows ? window.getSiteVisitRows(spId) : [];
         var noActual = vr.length && !String(vr[0].SiteActualDate || '').trim();
         if (noActual) nNoActual++;
-        return '<tr class="mc-site-row" data-q="' + window.esc(q) + '" data-na="' + (noActual ? '1' : '0') + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + '</div>' : '') + '</td>' +
+        var moved = !!String(sp.CareGroup || '').trim() && window.careModeOf(sp.Phase || sp.phase) !== 'none' && group !== window.careGroupDefault(sp);
+        (byGroup[group] = byGroup[group] || []).push('<tr class="mc-site-row" data-grp="' + window.esc(group) + '" data-q="' + window.esc(q) + '" data-na="' + (noActual ? '1' : '0') + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + (moved && window.careModeOf(sp.Phase || sp.phase) !== 'manual' ? ' · ย้ายกลุ่มแล้ว' : '') + '</div>' : '') + '</td>' +
           '<td><span class="mc-dept">' + window.esc(dName) + '</span></td><td>' + st + '</td><td>' + window.esc(last) + '</td><td>' + window.siteActualBadgeHtml(spId) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
           '<td>' + ctx.washesDone + '<span class="mc-sub" style="display:inline">/' + ctx.totalExpectedRounds + '</span></td>' +
-          '<td style="text-align:right;white-space:nowrap">' + window.buildNwSubSiteWashBtn(sp, r.key, auth, 'table') + '</td></tr>';
+          '<td style="text-align:right;white-space:nowrap">' + window.buildNwSubSiteWashBtn(sp, r.key, auth, 'table') + '</td></tr>');
+      });
+      var phaseName = String((sites[0] && (sites[0].Phase || sites[0].phase)) || '');
+      var items = window.careGroupSort(Object.keys(byGroup)).map(function(g) {
+        var owner = window.careOwnerOf(phaseName, g);
+        if (g === 'ทั้งงาน' && !owner) return byGroup[g].join('');
+        return '<tr class="mc-grp-row" data-grp="' + window.esc(g) + '"><td colspan="8"><b>' + window.esc(g) + '</b> · ' + byGroup[g].length + ' แห่ง · ผู้ดูแล: ' +
+          (owner ? '<b>' + window.esc(owner) + '</b>' : '<span class="mc-sub" style="display:inline">ยังไม่ระบุ</span>') + '</td></tr>' + byGroup[g].join('');
       }).join('');
       var panel = '<tr class="mc-sites"><td colspan="8"><div class="mc-sites-box">' +
-        '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' + (nNoActual ? ' <span class="mc-pill k-soon">ยังไม่ระบุวันจริง ' + nNoActual + ' แห่ง</span> <label style="font-size:.72rem;cursor:pointer"><input type="checkbox" onchange="window.mcFilterSites(this)"> เฉพาะที่ยังไม่ระบุ</label>' : '') +
-        '<input type="search" placeholder="ค้นหาชื่อสาขา / เขต / แผนก..." oninput="window.mcFilterSites(this)"></div>' +
+        '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' + '<button type="button" class="mc-care-btn" onclick="event.stopPropagation(); window.openCareGroupDialog(\'' + window.esc(sites.map(function(sp) { return String(sp.ID || sp.id); }).join(',')) + '\')"><i class="fa-solid fa-people-group"></i> กลุ่มดูแล</button>' + (nNoActual ? ' <span class="mc-pill k-soon">ยังไม่ระบุวันจริง ' + nNoActual + ' แห่ง</span> <label style="font-size:.72rem;cursor:pointer"><input type="checkbox" onchange="window.mcFilterSites(this)"> เฉพาะที่ยังไม่ระบุ</label>' : '') +
+        '<input type="search" placeholder="ค้นหาสาขา / เขต / กลุ่ม / ผู้ดูแล..." oninput="window.mcFilterSites(this)"></div>' +
         '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>แผนก</th><th>สถานะ</th><th>ช่วงรอบล่าสุด</th><th>วันล้างจริง</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
       return rowHtml + panel;
     };
@@ -6713,6 +6723,137 @@ window.exportIncidentLogExcel = function() {
       });
     };
 
+    // ===== กลุ่มดูแล: ใช้ดูว่าใครดูแลสาขาไหน ไม่ผูกกับรอบล้าง/งวด/workflow =====
+    var CARE_DEFAULTS = [['กฟน', 'ภาคเหนือ'], ['กฟฉ', 'ภาคตะวันออกเฉียงเหนือ'], ['กฟก', 'ภาคกลาง'], ['กฟต', 'ภาคใต้']];
+    var CARE_NONE = 'ไม่ระบุกลุ่ม';
+    var CARE_ALL = 'ทั้งงาน';
+    var CARE_MODES = [['region', 'ตามภาค'], ['district', 'ตามเขตการไฟฟ้า'], ['dept', 'ตามแผนก'], ['manual', 'กำหนดกลุ่มเอง'], ['none', 'ไม่แบ่งกลุ่ม (ผู้ดูแลเดียวทั้งงาน)']];
+    window.careModeOf = function(phase) {
+      return (allData.careModes || {})[String(phase || '')] || 'region';
+    };
+    window.careGroupDefault = function(p, mode) {
+      mode = mode || window.careModeOf(p && (p.Phase || p.phase));
+      if (mode === 'none') return CARE_ALL;
+      if (mode === 'manual') return CARE_NONE;
+      if (mode === 'district') return String((p && (p.PEARegion || p.peaRegion)) || '').trim() || CARE_NONE;
+      if (mode === 'dept') {
+        var id = String(window.projectDeptId(p) || '').trim();
+        var d = (allData.departments || []).filter(function(x) { return String(x.id || x.ID || '').trim() === id; })[0];
+        return String((d && (d.name || d.Name)) || id || CARE_NONE);
+      }
+      var region = String((p && (p.PEARegion || p.peaRegion)) || '').trim();
+      var hit = CARE_DEFAULTS.filter(function(d) { return region.indexOf(d[0]) === 0; })[0];
+      return hit ? hit[1] : CARE_NONE;
+    };
+    window.careGroupOf = function(p, mode) {
+      mode = mode || window.careModeOf(p && (p.Phase || p.phase));
+      if (mode === 'none') return CARE_ALL;
+      return String((p && p.CareGroup) || '').trim() || window.careGroupDefault(p, mode);
+    };
+    window.careOwnerOf = function(phase, group) {
+      var byPhase = (allData.careOwners || {})[String(phase || '')] || {};
+      return String(byPhase[group] || '');
+    };
+    window.careGroupSort = function(names) {
+      var rank = function(n) {
+        if (n === CARE_NONE) return 99;
+        var i = CARE_DEFAULTS.map(function(d) { return d[1]; }).indexOf(n);
+        return i < 0 ? 50 : i;
+      };
+      return names.slice().sort(function(a, b) { return rank(a) - rank(b) || a.localeCompare(b, 'th'); });
+    };
+
+    window.openCareGroupDialog = function(idCsv, pickedMode) {
+      var ids = String(idCsv || '').split(',');
+      var sites = (allData.projects || []).filter(function(p) { return ids.indexOf(String(p.ID)) >= 0; }).sort(window.sortNwSubSitesByRegion);
+      if (!sites.length) return;
+      var phase = String(sites[0].Phase || sites[0].phase || '');
+      var can = sites.filter(function(p) { return window.checkAccess(window.projectDeptId(p)); });
+      if (!can.length) { Swal.fire('ไม่มีสิทธิ์', 'คุณไม่มีสิทธิ์แก้ไขโครงการของแผนกนี้', 'warning'); return; }
+      var savedMode = window.careModeOf(phase);
+      var mode = pickedMode || savedMode;
+      var byGroup = {};
+      sites.forEach(function(p) { var g = window.careGroupOf(p, mode); (byGroup[g] = byGroup[g] || []).push(p); });
+      var groups = window.careGroupSort(Object.keys(byGroup));
+      var allGroups = window.careGroupSort((mode === 'region' ? CARE_DEFAULTS.map(function(d) { return d[1]; }) : []).concat(groups.filter(function(g) { return g !== CARE_NONE; }))
+        .filter(function(g, i, a) { return a.indexOf(g) === i; }));
+      var depts = (allData.departments || []).map(function(d) { return '<option value="' + window.esc(String(d.name || d.Name || '')) + '"></option>'; }).join('');
+      var fieldCss = 'width:100%;padding:.35rem .55rem;border:1px solid #94a3b8;border-radius:.5rem;background:transparent;color:inherit;font-size:13px';
+      var ownerRows = groups.map(function(g, i) {
+        return '<div style="display:flex;gap:.6rem;align-items:center;margin-bottom:.35rem"><span style="flex:0 0 46%">' + window.esc(g) + ' <span style="color:#94a3b8">(' + byGroup[g].length + ')</span></span>' +
+          '<input class="care-owner" data-i="' + i + '" list="careDepts" maxlength="120" placeholder="ชื่อผู้ดูแล หรือแผนก" value="' + window.esc(window.careOwnerOf(phase, g)) + '" style="' + fieldCss + '"></div>';
+      }).join('');
+      var siteRows = groups.map(function(g) {
+        return byGroup[g].map(function(p) {
+          if (can.indexOf(p) < 0) return '';
+          var name = String(p.ProjectName || p.projectName || p.Company || p.ID);
+          var region = String(p.PEARegion || p.peaRegion || '-');
+          return '<label class="care-site" data-q="' + window.esc((name + ' ' + region + ' ' + g).toLowerCase()) + '" style="display:flex;gap:.5rem;align-items:center;padding:.2rem .4rem;cursor:pointer">' +
+            '<input type="checkbox" value="' + window.esc(String(p.ID)) + '"><span style="flex:1">' + window.esc(name) + '</span><span style="color:#94a3b8;white-space:nowrap">' + window.esc(region) + ' · ' + window.esc(g) + '</span></label>';
+        }).join('');
+      }).join('');
+      var options = '<option value="">— ไม่ย้าย —</option>' + allGroups.map(function(g) { return '<option value="' + window.esc(g) + '">' + window.esc(g) + '</option>'; }).join('') +
+        (mode === 'manual' ? '<option value="__default">เอาออกจากกลุ่ม</option>' : '<option value="__default">กลับไปจัดอัตโนมัติ</option>') + '<option value="__new">+ กลุ่มใหม่...</option>';
+      var modeOptions = CARE_MODES.map(function(m) { return '<option value="' + m[0] + '"' + (m[0] === mode ? ' selected' : '') + '>' + m[1] + '</option>'; }).join('');
+      Swal.fire({
+        title: 'กลุ่มดูแล', width: 720,
+        html: '<div style="text-align:left;font-size:13px"><p style="margin-bottom:.6rem"><b>' + window.esc(phase) + '</b></p>' +
+          '<div style="display:flex;gap:.6rem;align-items:center;margin-bottom:.8rem"><span style="flex:0 0 46%;font-weight:700">วิธีแบ่งกลุ่มของงานนี้</span><select id="careMode" style="' + fieldCss + ';background:' + window.getMacTheme().bg + '">' + modeOptions + '</select></div>' +
+          '<p style="font-weight:700;margin-bottom:.35rem">ผู้ดูแลของแต่ละกลุ่ม</p>' + ownerRows + '<datalist id="careDepts">' + depts + '</datalist>' +
+          '<div style="' + (mode === 'none' ? 'display:none' : '') + '"><p style="font-weight:700;margin:.8rem 0 .35rem">ย้ายสาขาไปกลุ่มอื่น <span id="careCount" style="color:#94a3b8;font-weight:400"></span></p>' +
+          '<input id="careSearch" placeholder="ค้นหาสาขา / เขต / กลุ่ม..." style="' + fieldCss + ';margin-bottom:.35rem">' +
+          '<div style="max-height:13rem;overflow:auto;border:1px solid #94a3b8;border-radius:.5rem;padding:.25rem">' + siteRows + '</div>' +
+          '<div style="display:flex;gap:.6rem;margin-top:.45rem"><select id="careTarget" style="' + fieldCss + ';background:' + window.getMacTheme().bg + '">' + options + '</select>' +
+          '<input id="careNew" maxlength="80" placeholder="ชื่อกลุ่มใหม่" style="' + fieldCss + ';display:none"></div></div></div>',
+        showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+        background: window.getMacTheme().bg, color: window.getMacTheme().text,
+        didOpen: function() {
+          var box = Swal.getHtmlContainer();
+          // เปลี่ยนวิธีแบ่งกลุ่ม: สร้างหน้าต่างใหม่ให้เห็นกลุ่มตามวิธีนั้นก่อนบันทึก
+          box.querySelector('#careMode').addEventListener('change', function(e) { window.openCareGroupDialog(idCsv, e.target.value); });
+          box.querySelector('#careSearch').addEventListener('input', function(e) {
+            var q = String(e.target.value || '').trim().toLowerCase();
+            box.querySelectorAll('.care-site').forEach(function(el) { el.style.display = (!q || el.getAttribute('data-q').indexOf(q) >= 0) ? 'flex' : 'none'; });
+          });
+          box.addEventListener('change', function() {
+            var n = box.querySelectorAll('.care-site input:checked').length;
+            box.querySelector('#careCount').textContent = n ? '(เลือก ' + n + ' สาขา)' : '';
+            box.querySelector('#careNew').style.display = box.querySelector('#careTarget').value === '__new' ? '' : 'none';
+          });
+        },
+        preConfirm: function() {
+          var box = Swal.getHtmlContainer();
+          var owners = [];
+          box.querySelectorAll('.care-owner').forEach(function(inp) {
+            var g = groups[parseInt(inp.getAttribute('data-i'), 10)], v = String(inp.value || '').trim();
+            if (v !== window.careOwnerOf(phase, g)) owners.push({ phase: phase, group: g, owner: v });
+          });
+          var picked = Array.prototype.map.call(box.querySelectorAll('.care-site input:checked'), function(c) { return c.value; });
+          var target = box.querySelector('#careTarget').value;
+          if (target === '__new') {
+            target = String(box.querySelector('#careNew').value || '').trim();
+            if (!target) { Swal.showValidationMessage('กรุณาตั้งชื่อกลุ่มใหม่'); return false; }
+          }
+          if (picked.length && !target) { Swal.showValidationMessage('กรุณาเลือกกลุ่มปลายทาง'); return false; }
+          if (!picked.length && target) { Swal.showValidationMessage('กรุณาติ๊กเลือกสาขาที่จะย้าย'); return false; }
+          return { owners: owners, mode: mode !== savedMode ? { phase: phase, mode: mode } : null, move: picked.length ? { projectIds: picked, group: target === '__default' ? '' : target } : null };
+        }
+      }).then(function(res) {
+        if (!res.isConfirmed) return;
+        var calls = res.value.owners.map(function(o) { return ['setCareOwner', o]; });
+        if (res.value.mode) calls.unshift(['setCareMode', res.value.mode]);
+        if (res.value.move) calls.push(['setCareGroup', res.value.move]);
+        if (!calls.length) return;
+        window.showLoadingOverlay('กำลังบันทึก...');
+        var next = function(i) {
+          if (i >= calls.length) { Swal.close(); window.showToast('บันทึกกลุ่มดูแลแล้ว'); window.fetchData(); return; }
+          window._mwfRpc(calls[i][0], calls[i][1], window.currentUser.username, function() { next(i + 1); },
+            function(msg) { Swal.close(); Swal.fire('ผิดพลาด', msg, 'error'); window.fetchData(); });
+        };
+        next(0);
+      });
+    };
+
     window.mcFilterSites = function(inp) {
       var box = inp.closest('.mc-sites-box'); if (!box) return;
       var si = box.querySelector('input[type=search]');
@@ -6722,6 +6863,11 @@ window.exportIncidentLogExcel = function() {
       box.querySelectorAll('tr.mc-site-row').forEach(function(tr) {
         var ok = (!q || String(tr.getAttribute('data-q') || '').indexOf(q) >= 0) && (!onlyNa || tr.getAttribute('data-na') === '1');
         tr.style.display = ok ? '' : 'none';
+      });
+      box.querySelectorAll('tr.mc-grp-row').forEach(function(head) {
+        var g = head.getAttribute('data-grp');
+        var any = Array.prototype.some.call(box.querySelectorAll('tr.mc-site-row'), function(tr) { return tr.getAttribute('data-grp') === g && tr.style.display !== 'none'; });
+        head.style.display = any ? '' : 'none';
       });
     };
 
