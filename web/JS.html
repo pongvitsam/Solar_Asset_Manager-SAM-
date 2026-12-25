@@ -6751,14 +6751,18 @@ window.toggleMaintSubRows = function(rowId, evt) {
     window.getMaintWorkflowShortLabel = function(wf) {
       if (window.isMaintWorkflowWashNotYet(wf)) return 'รอเข้าล้างแผงตามแผน';
       var step = window.getMaintWorkflowProgressStep(wf);
-      return step === 4 ? 'รอรายงานผลการล้างแผง 4/5' : 'กำลังบำรุงรักษา ' + step + '/5';
+      return 'ขั้น ' + step + '/5 · ' + window.getMaintWorkflowStepStatusText(step);
+    };
+
+    // ข้อความสถานะตามขั้นที่ workflow ถึงอยู่ (แสดงในสถานะบำรุงรักษา)
+    window.getMaintWorkflowStepStatusText = function(step) {
+      return ({ 1: 'รอบริษัทส่งหนังสือล้างแผง', 2: 'รอ PEA ส่งหนังสือแจ้งลูกค้า', 3: 'รอดำเนินการล้างแผง', 4: 'รอบริษัทรายงานผลการล้างแผง', 5: 'รอ PEA จัดส่งให้ลูกค้า' })[step] || 'กำลังดำเนินการ';
     };
 
     window.getMaintWorkflowInProgressLabel = function(wf) {
       var step = window.getMaintWorkflowProgressStep(wf);
       if (window.isMaintWorkflowWashNotYet(wf)) return 'รอเข้าล้างแผงตามแผน';
-      if (step === 4) return 'รอรายงานผลการล้างแผง (ขั้น 4/5)';
-      return 'กำลังดำเนินการ ขั้น ' + step + '/5';
+      return 'ขั้น ' + step + '/5 · ' + window.getMaintWorkflowStepStatusText(step);
     };
 
     window.getMaintWorkflowProgressStep = function(wf) {
@@ -8038,7 +8042,7 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         var files = [];
         try { var fs = String(filesStr || '').trim(); if (fs.charAt(0) === '[') files = JSON.parse(fs); else if (/^https?:/i.test(fs)) files = [{ name: 'เอกสารแนบ', value: fs }]; } catch (e) {}
         var aIso = window.formatForDateInput(aDate), sIso = window.formatForDateInput(aDateStart);
-        window._mwfRpc('startMaintWorkflow', { groupKey: gk, targetProjectIds: [String(pId)], visitNo: vNo, scheduledDate: sDate || '', department: dept }, window.currentUser.username, function(res) {
+        window._mwfRpc('startMaintWorkflow', { groupKey: gk, targetProjectIds: [String(pId)], visitNo: vNo, scheduledDate: sDate || '', department: dept, fromMaintRowId: String(rowId || '') }, window.currentUser.username, function(res) {
           var payload = { workflowId: res.workflowId, stepNo: 3, letterNo: '', stepDate: aIso || '', stepDateStart: (sIso && sIso !== aIso) ? sIso : '',
             remark: String(remarks || ''), files: JSON.stringify(files), autoSkipToStep: 3, nextStep: 3, scheduledDate: sDate || '' };
           window._mwfRpc('saveMaintWorkflowStep', payload, window.currentUser.username, function() {

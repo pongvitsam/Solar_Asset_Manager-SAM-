@@ -1,5 +1,5 @@
 /* PEA NEXUS — minimal offline shell (Local portable) */
-const CACHE = 'pea-nexus-v1.0.23';
+const CACHE = 'pea-nexus-v1.0.24';
 const SHELL = ['/', '/manifest.json'];
 
 self.addEventListener('install', function (e) {

@@ -139,6 +139,13 @@ pub fn start_maint_workflow(conn: &Connection, data: &JMap, user_name: &str) -> 
         "INSERT INTO maint_workflow(workflow_id,group_key,target_project_ids,visit_no,department,status,current_step,started_at,started_by,scheduled_date) VALUES(?,?,?,?,?,?,?,?,?,?)",
         params![wf_id, group_key, target_ids, visit_no, dept, "in_progress", 1, now_utc(), user_name, g("scheduledDate")],
     )?;
+    // เปิดแก้ไขรอบเก่าที่บันทึกด้วยฟอร์มเดี่ยว: ย้ายไฟล์ที่อัปโหลดไว้กับรอบนั้นมาเป็นไฟล์ของ workflow เพื่อให้เห็น/แก้ไขได้
+    let from_row = g("fromMaintRowId").trim().to_string();
+    if !from_row.is_empty() {
+        if let Some(primary) = target_ids.split(',').map(|p| p.trim()).find(|p| !p.is_empty()) {
+            let _ = crate::files::migrate_maint_disk_files_back_to_workflow(conn, &wf_id, &from_row, primary);
+        }
+    }
     log_action(conn, "MAINT_WORKFLOW", &format!("เริ่ม workflow {} รอบ {}", wf_id, visit_no), user_name);
     Ok(json!({"status":"success","workflowId":wf_id}))
 }
@@ -375,6 +382,23 @@ pub fn cancel_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
     let dept: Option<String> = conn.query_row("SELECT department FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| col_s(r, 0)).optional()?;
     let Some(dept) = dept else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
+    // ถ้ารอบนี้มีแถวประวัติอยู่แล้ว (เช่น เปิดแก้ไขรอบเดิมแล้วกดยกเลิก) ให้ย้ายไฟล์ของ workflow กลับไปผูกกับประวัติ ไม่ให้ไฟล์ค้างกับ workflow ที่ยกเลิก
+    let wf_info: Option<(String, String)> = conn
+        .query_row("SELECT target_project_ids,visit_no FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?)))
+        .optional()?;
+    if let Some((targets, visit_no)) = wf_info {
+        let primary = targets.split(',').next().unwrap_or("").trim().to_string();
+        if !primary.is_empty() && !visit_no.trim().is_empty() {
+            let row_id: Option<String> = conn
+                .query_row("SELECT row_id FROM maintenance WHERE project_id=? AND visit_no=? ORDER BY row_id LIMIT 1", params![primary, visit_no], |r| col_s(r, 0))
+                .optional()?;
+            if let Some(rid) = row_id {
+                if !rid.trim().is_empty() {
+                    let _ = crate::files::migrate_maint_workflow_disk_files(conn, workflow_id, rid.trim(), &primary);
+                }
+            }
+        }
+    }
     conn.execute("UPDATE maint_workflow SET status='cancelled',completed_at=? WHERE workflow_id=?", params![now_utc(), workflow_id])?;
     log_action(conn, "MAINT_WORKFLOW", &format!("ยกเลิก workflow {}", workflow_id), user_name);
     Ok(ok_status())
@@ -399,6 +423,8 @@ pub fn reopen_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
             let _ = crate::files::migrate_maint_disk_files_back_to_workflow(conn, workflow_id, row_id.trim(), &primary);
         }
     }
+    // ซ่อมไฟล์ที่ย้ายกลับมาแล้วแต่ไม่มีเลขขั้น (จะไม่ขึ้นในขั้นใดเลย) → ขั้น 3
+    let _ = conn.execute("UPDATE project_file_meta SET folder_id='3' WHERE category='maint-workflow' AND context_id=? AND TRIM(COALESCE(folder_id,''))=''", params![workflow_id]);
     conn.execute("UPDATE maint_workflow SET status='in_progress',completed_at='' WHERE workflow_id=?", params![workflow_id])?;
     log_action(conn, "MAINT_WORKFLOW", &format!("เปิดแก้ไข workflow {}", workflow_id), user_name);
     Ok(ok_status())

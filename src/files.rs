@@ -980,6 +980,22 @@ fn migrate_files_between_contexts(
     to_cat: &str,
     to_ctx: &str,
 ) -> R<()> {
+    migrate_files_between_contexts_f(conn, root, project_id, from_cat, from_ctx, to_cat, to_ctx, false, "")
+}
+
+/// keep_folder=true: คง folder_id เดิม (เช่น เลขขั้นของ workflow) ถ้าว่างใช้ default_folder
+#[allow(clippy::too_many_arguments)]
+fn migrate_files_between_contexts_f(
+    conn: &Connection,
+    root: &Path,
+    project_id: &str,
+    from_cat: &str,
+    from_ctx: &str,
+    to_cat: &str,
+    to_ctx: &str,
+    keep_folder: bool,
+    default_folder: &str,
+) -> R<()> {
     let ids: Vec<String> = {
         let mut stmt = conn.prepare("SELECT id FROM project_file_meta WHERE project_id=? AND category=? AND context_id=?")?;
         let rows = stmt.query_map(params![project_id, from_cat, from_ctx], |r| tx(r, 0))?.collect::<Result<_, _>>()?;
@@ -988,7 +1004,11 @@ fn migrate_files_between_contexts(
     for file_id in ids {
         let Ok(Some(rec)) = file_record_by_id(conn, &file_id) else { continue };
         let Ok(old_dir) = file_record_abs_dir(conn, root, &rec) else { continue };
-        let Ok(new_rel) = build_file_disk_rel_dir(conn, project_id, to_cat, to_ctx, "") else { continue };
+        let new_folder: String = if keep_folder {
+            let cur = rec.folder_id.trim();
+            if cur.is_empty() { default_folder.to_string() } else { cur.to_string() }
+        } else { String::new() };
+        let Ok(new_rel) = build_file_disk_rel_dir(conn, project_id, to_cat, to_ctx, &new_folder) else { continue };
         let Ok(new_dir) = abs_dir_from_rel_dir(root, &new_rel) else { continue };
         if std::fs::create_dir_all(&new_dir).is_err() {
             continue;
@@ -999,7 +1019,7 @@ fn migrate_files_between_contexts(
         }
         let _ = conn.execute(
             "UPDATE project_file_meta SET category=?,context_id=?,folder_id=?,disk_rel_dir=? WHERE id=?",
-            params![to_cat, to_ctx, "", new_rel, file_id],
+            params![to_cat, to_ctx, new_folder, new_rel, file_id],
         );
     }
     Ok(())
@@ -1011,7 +1031,8 @@ pub fn migrate_maint_workflow_disk_files(conn: &Connection, wf_id: &str, maint_r
     if wf.is_empty() || row.is_empty() || pid.is_empty() {
         return Ok(());
     }
-    migrate_files_between_contexts(conn, &global_root(), pid, FILE_CAT_MAINT_WORKFLOW, wf, FILE_CAT_MAINTENANCE, row)
+    // คง folder_id (= เลขขั้น) ไว้ เพื่อให้ย้ายกลับตอนเปิดแก้ไขแล้วไฟล์อยู่ขั้นเดิม
+    migrate_files_between_contexts_f(conn, &global_root(), pid, FILE_CAT_MAINT_WORKFLOW, wf, FILE_CAT_MAINTENANCE, row, true, "")
 }
 
 /// ย้ายไฟล์ของประวัติบำรุงรักษากลับเป็นไฟล์ของ workflow (ใช้ตอนเปิดแก้ไข workflow ที่ปิดงานแล้ว)
@@ -1020,7 +1041,8 @@ pub fn migrate_maint_disk_files_back_to_workflow(conn: &Connection, wf_id: &str,
     if wf.is_empty() || row.is_empty() || pid.is_empty() {
         return Ok(());
     }
-    migrate_files_between_contexts(conn, &global_root(), pid, FILE_CAT_MAINTENANCE, row, FILE_CAT_MAINT_WORKFLOW, wf)
+    // ไฟล์ที่ไม่รู้ว่าอยู่ขั้นไหน (ข้อมูลเก่า) ให้อยู่ขั้น 3 (ดำเนินการล้างแผง)
+    migrate_files_between_contexts_f(conn, &global_root(), pid, FILE_CAT_MAINTENANCE, row, FILE_CAT_MAINT_WORKFLOW, wf, true, "3")
 }
 
 /// Go: migrateLicenseFilesToHistory
