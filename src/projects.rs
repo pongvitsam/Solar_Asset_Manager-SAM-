@@ -63,6 +63,10 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
             let conn = ctx.db()?;
             bulk_update_maintenance_visits(ctx, &conn, &arg_map(args, 0))
         })(),
+        "setMaintenanceSiteActual" => (|| {
+            let conn = ctx.db()?;
+            set_maintenance_site_actual(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1))
+        })(),
         "deleteMaintenanceVisit" => (|| {
             let conn = ctx.db()?;
             delete_maintenance_visit(ctx, &conn, &arg_str(args, 0), &arg_str(args, 1), &arg_str(args, 2), &arg_str(args, 3))
@@ -346,7 +350,7 @@ pub fn list_projects(conn: &Connection) -> R<Value> {
 }
 
 pub fn list_maintenance(conn: &Connection) -> R<Value> {
-    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,'') FROM maintenance")?;
+    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,''),COALESCE(site_actual_date,''),COALESCE(site_remarks,''),COALESCE(site_recorder,'') FROM maintenance")?;
     let mut rows = st.query([])?;
     let mut out = vec![];
     while let Some(r) = rows.next()? {
@@ -354,6 +358,7 @@ pub fn list_maintenance(conn: &Connection) -> R<Value> {
             "ProjectID": col_str(r, 0)?, "VisitNo": col_str(r, 1)?, "ScheduledDate": col_str(r, 2)?,
             "ActualDate": col_str(r, 3)?, "ActualDateStart": col_str(r, 8)?, "RecorderName": col_str(r, 9)?, "Remarks": col_str(r, 4)?,
             "RowId": col_str(r, 5)?, "Files": col_str(r, 6)?, "CycleMatched": col_str(r, 7)?,
+            "SiteActualDate": col_str(r, 10)?, "SiteRemarks": col_str(r, 11)?, "SiteRecorder": col_str(r, 12)?,
         }));
     }
     Ok(vec_or_null(out))
@@ -1071,6 +1076,36 @@ pub fn update_maintenance_visit(ctx: &Ctx, conn: &Connection, data: &JMap) -> Re
     log_action(conn, "แก้ไขบำรุงรักษา", &format!("อัปเดตรอบ {}", g("visitNo")), &user_name);
     log_audit_record(conn, &user_name, "MAINTENANCE", &row_id, "UPDATE", &format!("visitNo={}", g("visitNo")));
     crate::notifications::trigger_notification_eval(ctx, "maintenance");
+    Ok(ok_status())
+}
+
+/// บันทึกวันล้างแผงจริงรายสาขา ลงในแถวรอบเดิม (ไม่สร้างแถว/รอบใหม่) — วันว่าง = ล้างค่า
+pub fn set_maintenance_site_actual(ctx: &Ctx, conn: &Connection, data: &JMap, user_name: &str) -> Res {
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    let g = |k: &str| data.get(k).map(to_string).unwrap_or_default();
+    let row_id = g("rowId").trim().to_string();
+    if row_id.is_empty() {
+        return Ok(denied("ไม่ได้ระบุรอบที่จะบันทึก"));
+    }
+    let owner: Option<(String, String)> = conn
+        .query_row("SELECT project_id,visit_no FROM maintenance WHERE row_id=?", params![row_id], |r| Ok((col_str(r, 0)?, col_str(r, 1)?)))
+        .optional()?;
+    let Some((pid, visit_no)) = owner else { return Ok(denied("ไม่พบรอบที่จะบันทึก")) };
+    if let Some(d) = deny_if_not_dept_editor(conn, &user, &[pid.trim().to_string()])? {
+        return Ok(d);
+    }
+    let date = g("siteActualDate").trim().to_string();
+    let remarks: String = g("siteRemarks").trim().chars().take(500).collect();
+    let recorder: String = g("siteRecorder").trim().chars().take(120).collect();
+    conn.execute(
+        "UPDATE maintenance SET site_actual_date=?,site_remarks=?,site_recorder=? WHERE row_id=?",
+        params![date, remarks, recorder, row_id],
+    )?;
+    log_action(conn, "วันล้างแผงจริงรายสาขา", &format!("รอบ {} ({}) วันจริง={}", visit_no, pid, if date.is_empty() { "ล้างค่า" } else { &date }), user_name);
+    log_audit_record(conn, user_name, "MAINTENANCE", &row_id, "UPDATE", &format!("siteActual visitNo={}", visit_no));
     Ok(ok_status())
 }
 

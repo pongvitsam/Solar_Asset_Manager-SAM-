@@ -6635,6 +6635,7 @@ window.exportIncidentLogExcel = function() {
     window.mcSitesRowHtml = function(r, open, rowHtml) {
       if (!open) return rowHtml;
       var sites = (r.g.projects || []).slice().sort(window.sortNwSubSitesByRegion || function() { return 0; });
+      var nNoActual = 0;
       var items = sites.map(function(sp) {
         var spId = String(sp.ID || sp.id || '').trim();
         var ctx = window.getNwSubSiteMaintContext(sp);
@@ -6650,15 +6651,18 @@ window.exportIncidentLogExcel = function() {
         var dName = dObj ? String(dObj.name || dObj.Name || dId) : (dId || '-');
         var st = full ? '<span class="mc-pill k-ok">ครบรอบสัญญา</span>' : (ctx.washesDone ? '<span class="mc-pill k-ok">ทำแล้ว ' + ctx.washesDone + ' ครั้ง</span>' : '<span class="mc-pill k-soon">ยังไม่เคยล้าง</span>');
         var q = (name + ' ' + region + ' ' + dName).toLowerCase();
-        return '<tr class="mc-site-row" data-q="' + window.esc(q) + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + '</div>' : '') + '</td>' +
-          '<td><span class="mc-dept">' + window.esc(dName) + '</span></td><td>' + st + '</td><td>' + window.esc(last) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
+        var vr = window.getSiteVisitRows ? window.getSiteVisitRows(spId) : [];
+        var noActual = vr.length && !String(vr[0].SiteActualDate || '').trim();
+        if (noActual) nNoActual++;
+        return '<tr class="mc-site-row" data-q="' + window.esc(q) + '" data-na="' + (noActual ? '1' : '0') + '"><td><div class="mc-name">' + window.withTrialSuffixHtml(name, sp) + '</div>' + (region ? '<div class="mc-sub">' + window.esc(region) + '</div>' : '') + '</td>' +
+          '<td><span class="mc-dept">' + window.esc(dName) + '</span></td><td>' + st + '</td><td>' + window.esc(last) + '</td><td>' + window.siteActualBadgeHtml(spId) + '</td><td>รอบถัดไป ' + ctx.visitNo + '</td>' +
           '<td>' + ctx.washesDone + '<span class="mc-sub" style="display:inline">/' + ctx.totalExpectedRounds + '</span></td>' +
           '<td style="text-align:right;white-space:nowrap">' + window.buildNwSubSiteWashBtn(sp, r.key, auth, 'table') + '</td></tr>';
       }).join('');
-      var panel = '<tr class="mc-sites"><td colspan="7"><div class="mc-sites-box">' +
-        '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' +
+      var panel = '<tr class="mc-sites"><td colspan="8"><div class="mc-sites-box">' +
+        '<div class="mc-sites-head"><b>สาขาย่อยทั้งหมด ' + sites.length + ' แห่ง</b>' + (nNoActual ? ' <span class="mc-pill k-soon">ยังไม่ระบุวันจริง ' + nNoActual + ' แห่ง</span> <label style="font-size:.72rem;cursor:pointer"><input type="checkbox" onchange="window.mcFilterSites(this)"> เฉพาะที่ยังไม่ระบุ</label>' : '') +
         '<input type="search" placeholder="ค้นหาชื่อสาขา / เขต / แผนก..." oninput="window.mcFilterSites(this)"></div>' +
-        '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>แผนก</th><th>สถานะ</th><th>ล้างล่าสุด</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
+        '<div class="mc-sites-scroll"><table class="mc-sites-table"><thead><tr><th>สาขา / สถานที่</th><th>แผนก</th><th>สถานะ</th><th>ช่วงรอบล่าสุด</th><th>วันล้างจริง</th><th>ถัดไป</th><th>ทำแล้ว/ทั้งสัญญา</th><th></th></tr></thead><tbody>' + items + '</tbody></table></div></div></td></tr>';
       return rowHtml + panel;
     };
 
@@ -6710,10 +6714,14 @@ window.exportIncidentLogExcel = function() {
     };
 
     window.mcFilterSites = function(inp) {
-      var q = String(inp.value || '').trim().toLowerCase();
       var box = inp.closest('.mc-sites-box'); if (!box) return;
+      var si = box.querySelector('input[type=search]');
+      var q = String((si && si.value) || '').trim().toLowerCase();
+      var cb = box.querySelector('input[type=checkbox]');
+      var onlyNa = !!(cb && cb.checked);
       box.querySelectorAll('tr.mc-site-row').forEach(function(tr) {
-        tr.style.display = (!q || String(tr.getAttribute('data-q') || '').indexOf(q) >= 0) ? '' : 'none';
+        var ok = (!q || String(tr.getAttribute('data-q') || '').indexOf(q) >= 0) && (!onlyNa || tr.getAttribute('data-na') === '1');
+        tr.style.display = ok ? '' : 'none';
       });
     };
 
@@ -6771,12 +6779,8 @@ window.exportIncidentLogExcel = function() {
         if (r.auth) {
           if (r.activeWf) acts += '<button class="mc-btn go" data-gi="' + idx + '" data-act="resume"><i class="fa-solid fa-play"></i>ทำต่อ ' + window.getMaintWorkflowProgressStep(r.activeWf) + '/5</button>';
           else if (r.done < r.totalExpected) {
-            if (r.isNw) acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="manage"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง (เลือกสาขา)</button>';
-            else acts += '<button class="mc-btn primary" data-gi="' + idx + '" data-act="log"><i class="fa-solid fa-calendar-day"></i>บันทึกวันล้าง</button>';
             acts += '<button class="mc-btn teal" data-gi="' + idx + '" data-act="start" title="เริ่มแผนติดตาม (workflow)"><i class="fa-solid fa-route"></i>เริ่มแผนติดตาม</button>';
           }
-          if (r.isNw && r.activeWf) acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="manage" title="จัดการสาขา"><i class="fa-solid fa-list-check"></i></button>';
-          if (r.isNw && !r.activeWf && r.done < r.totalExpected) acts = '<button class="mc-btn primary" data-gi="' + idx + '" data-act="phaseall" title="บันทึกวันล้างให้ทุกสาขาที่ยังไม่ครบ ในครั้งเดียว (แก้รายสาขาทีหลังได้)"><i class="fa-solid fa-layer-group"></i>บันทึกทั้งเฟส</button>' + acts;
         }
         acts += '<button class="mc-btn" data-gi="' + idx + '" data-act="hist" title="ประวัติบำรุงรักษา"><i class="fa-solid fa-clock-rotate-left"></i>ประวัติ</button>';
         var sitesOpen = !!(r.isNw && st.sites && st.sites[r.key]);

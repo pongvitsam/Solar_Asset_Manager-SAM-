@@ -369,6 +369,10 @@ pub fn migrate_schema(conn: &Connection) -> R<()> {
     add_column(conn, "ALTER TABLE projects ADD COLUMN remarks TEXT DEFAULT ''")?;
     add_column(conn, "ALTER TABLE maintenance ADD COLUMN actual_date_start TEXT DEFAULT ''")?;
     add_column(conn, "ALTER TABLE maintenance ADD COLUMN recorder_name TEXT DEFAULT ''")?;
+    // วันล้างแผงจริงรายสาขา (อยู่ในแถวรอบเดียวกับช่วงภาพรวม ไม่เพิ่มจำนวนรอบ)
+    add_column(conn, "ALTER TABLE maintenance ADD COLUMN site_actual_date TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE maintenance ADD COLUMN site_remarks TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE maintenance ADD COLUMN site_recorder TEXT DEFAULT ''")?;
     let _ = conn.execute("UPDATE license_types SET active=0 WHERE id='LT-OTHER' OR is_other=1", []);
     for (t, c) in [("project_file_meta", "disk_rel_dir TEXT DEFAULT ''"), ("project_custom_folders", "disk_rel_dir TEXT DEFAULT ''")] {
         add_column(conn, &format!("ALTER TABLE {} ADD COLUMN {}", t, c))?;

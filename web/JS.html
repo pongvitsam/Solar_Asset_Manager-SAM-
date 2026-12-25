@@ -7465,6 +7465,79 @@ window.toggleMaintSubRows = function(rowId, evt) {
       return { visitNo: visitNo, totalExpectedRounds: totalExpectedRounds, nextDeadlineStr: nextDeadlineStr, washesDone: washesDone };
     };
 
+    // ===== วันล้างแผงจริงรายสาขา (อยู่ในแถวรอบเดียวกับช่วงภาพรวม — ไม่ทำให้จำนวนรอบเพิ่ม) =====
+    window.getSiteVisitRows = function(spId) {
+      spId = String(spId || '').trim();
+      var vn = function(m) { return parseInt(String(m.VisitNo || m.visitNo || '').replace(/[^0-9]/g, ''), 10) || 0; };
+      return (allData.maintenance || []).filter(function(m) { return String(m.ProjectID || '').trim() === spId; })
+        .sort(function(a, b) { return vn(b) - vn(a); });
+    };
+    window.siteActualBadgeHtml = function(spId) {
+      var rows = window.getSiteVisitRows(spId);
+      if (!rows.length) return '<span class="mc-sub">-</span>';
+      var m = rows[0];
+      var d = String(m.SiteActualDate || '').trim();
+      return d ? '<span class="mc-pill k-ok" title="วันล้างจริง รอบที่ ' + window.esc(String(m.VisitNo)) + '">' + window.esc(window.formatDateTH(d)) + '</span>'
+               : '<span class="mc-pill k-soon" title="รอบที่ ' + window.esc(String(m.VisitNo)) + '">ยังไม่ระบุวันจริง</span>';
+    };
+    window.openSiteActualDialog = function(spId) {
+      spId = String(spId || '').trim();
+      var sp = (window.getUniqueProjects ? window.getUniqueProjects() : []).find(function(p) { return String(p.ID || p.id || '').trim() === spId; });
+      if (sp && !window.checkAccess(window.projectDeptId(sp))) { Swal.fire('ไม่มีสิทธิ์', 'คุณไม่มีสิทธิ์แก้ไขโครงการของแผนกนี้', 'warning'); return; }
+      var rows = window.getSiteVisitRows(spId);
+      if (!rows.length) { Swal.fire('ยังไม่มีรอบบำรุงรักษา', 'ให้ "เริ่มแผนติดตาม" และปิดงานของกลุ่มก่อน แล้วจึงระบุวันล้างจริงรายสาขาได้', 'info'); return; }
+      var name = sp ? String(sp.ProjectName || sp.projectName || spId) : spId;
+      var rec = ''; try { rec = localStorage.getItem('sam_recorder_name') || ''; } catch (e) {}
+      var opts = rows.map(function(m, i) {
+        var has = String(m.SiteActualDate || '').trim();
+        return '<option value="' + i + '">รอบที่ ' + window.esc(String(m.VisitNo)) + ' — ช่วง ' + window.esc(window.formatMaintActualDateDisplay(m) || '-') + (has ? ' ✔' : '') + '</option>';
+      }).join('');
+      Swal.fire({
+        title: 'ระบุวันล้างแผงจริง',
+        html: '<div style="text-align:left;font-size:13px"><p style="margin-bottom:.6rem"><b>' + window.esc(name) + '</b><br><span style="color:#64748b;font-size:12px">บันทึกอยู่ในรอบเดิม ไม่ทำให้จำนวนรอบเพิ่ม</span></p>' +
+          '<label style="font-weight:700;font-size:12px">รอบ</label><select id="saVisit" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%">' + opts + '</select>' +
+          '<label style="font-weight:700;font-size:12px">วันล้างจริง (เว้นว่าง = ล้างค่า)</label><input id="saDate" type="text" class="swal2-input" style="margin:.3rem 0 .3rem;width:100%" placeholder="เลือกวันที่">' +
+          '<div id="saWarn" style="color:#d97706;font-size:12px;min-height:1.1rem;margin-bottom:.5rem"></div>' +
+          '<label style="font-weight:700;font-size:12px">ผู้บันทึก *</label><input id="saRec" type="text" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%" maxlength="120" value="' + window.esc(rec) + '">' +
+          '<label style="font-weight:700;font-size:12px">หมายเหตุ (ไม่บังคับ)</label><input id="saRemark" type="text" class="swal2-input" style="margin:.3rem 0 0;width:100%" maxlength="500"></div>',
+        showCancelButton: true, confirmButtonText: 'บันทึก', cancelButtonText: 'ยกเลิก',
+        background: window.getMacTheme().bg, color: window.getMacTheme().text,
+        didOpen: function() {
+          var sel = document.getElementById('saVisit');
+          var warn = function() {
+            var m = rows[parseInt(sel.value, 10) || 0];
+            var d = String((document.getElementById('saDate') || {}).value || '').trim();
+            var w = document.getElementById('saWarn'); if (!w) return;
+            var s = window.formatForDateInput(m.ActualDateStart || m.ActualDate), e = window.formatForDateInput(m.ActualDate || m.ActualDateStart);
+            w.textContent = (d && s && e && (d < s || d > e)) ? '⚠ วันนี้อยู่นอกช่วงของรอบ (' + (window.formatMaintActualDateDisplay(m) || '') + ') — ยังบันทึกได้' : '';
+          };
+          var fill = function() {
+            var m = rows[parseInt(sel.value, 10) || 0];
+            window.initFPAndSetDate('saDate', String(m.SiteActualDate || '').trim() || null);
+            var el = document.getElementById('saDate'); if (el && el._flatpickr) el._flatpickr.config.onChange.push(warn);
+            document.getElementById('saRemark').value = String(m.SiteRemarks || '');
+            warn();
+          };
+          sel.addEventListener('change', fill); fill();
+        },
+        preConfirm: function() {
+          var who = String((document.getElementById('saRec') || {}).value || '').trim();
+          if (!who) { Swal.showValidationMessage('กรุณาระบุชื่อผู้บันทึก'); return false; }
+          var m = rows[parseInt(document.getElementById('saVisit').value, 10) || 0];
+          return { rowId: m.RowId, siteActualDate: String((document.getElementById('saDate') || {}).value || '').trim(),
+                   siteRemarks: String((document.getElementById('saRemark') || {}).value || ''), siteRecorder: who };
+        }
+      }).then(function(res) {
+        if (!res.isConfirmed) return;
+        var v = res.value;
+        window.showLoadingOverlay('กำลังบันทึก...');
+        try { v.siteRecorder = window.rememberRecorderName ? window.rememberRecorderName(v.siteRecorder) : v.siteRecorder; } catch (e) {}
+        window._mwfRpc('setMaintenanceSiteActual', v, window.currentUser.username, function() {
+          Swal.close(); window.showToast(v.siteActualDate ? 'บันทึกวันล้างจริงแล้ว' : 'ล้างค่าวันล้างจริงแล้ว'); window.fetchData();
+        }, function(msg) { Swal.close(); Swal.fire('ผิดพลาด', msg, 'error'); });
+      });
+    };
+
     window.buildNwSubSiteWashBtn = function(sp, key, auth, layout) {
       var spId = String(sp.ID || sp.id || '').trim();
       var spQ = spId.replace(/'/g, "\\'");
@@ -7475,14 +7548,15 @@ window.toggleMaintSubRows = function(rowId, evt) {
       // ดูรายละเอียดสาขา + ประวัติ/แก้ไข/ลบวันล้างแผงเฉพาะสาขา — ใช้ได้เสมอ ไม่ว่าสถานะ (ปกติ/ครบรอบ/อ่านอย่างเดียว)
       var viewBtns = '<button type="button" title="ดูรายละเอียดสาขา" onclick="event.stopPropagation(); window.openDetailView(\'' + spQ + '\')" class="' + miniCls + '"><i class="fa-solid fa-circle-info"></i></button> ' +
         '<button type="button" title="ประวัติ / แก้ไข / ลบ วันล้างแผง เฉพาะสาขานี้" onclick="event.stopPropagation(); window.openMaintHistory(\'' + spQ + '\', null, null, true)" class="' + miniCls + '"><i class="fa-solid fa-clock-rotate-left"></i></button>';
-      var wrap = function(inner) { return '<span class="inline-flex items-center gap-1 justify-end">' + inner + viewBtns + '</span>'; };
+      var siteBtn = auth ? '<button type="button" title="ระบุวันล้างแผงจริงของสาขานี้ (ไม่เพิ่มจำนวนรอบ)" onclick="event.stopPropagation(); window.openSiteActualDialog(\'' + spQ + '\')" class="' + miniCls + '" style="color:#2563eb"><i class="fa-solid fa-calendar-check mr-1"></i>ระบุวันจริง</button> ' : '';
+      var wrap = function(inner) { return '<span class="inline-flex items-center gap-1 justify-end">' + inner + siteBtn + viewBtns + '</span>'; };
       if (!auth) return wrap('<span class="text-[10px] text-slate-400">อ่านอย่างเดียว</span>');
       var ctx = window.getNwSubSiteMaintContext(sp);
       if (ctx.washesDone >= ctx.totalExpectedRounds) return wrap('<span class="text-[10px] text-slate-400">ครบรอบแล้ว</span>');
       var btnCls = layout === 'table'
         ? 'inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-lg text-[10px] font-bold bg-royal-50 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 border border-royal-200 dark:border-royal-700 hover:bg-royal-100 dark:hover:bg-royal-900/50 transition whitespace-nowrap'
         : 'text-[9px] font-bold px-2 py-1 rounded bg-royal-50 dark:bg-royal-900/30 text-royal-700 dark:text-royal-300 border border-royal-200 dark:border-royal-700 hover:bg-royal-100 dark:hover:bg-royal-900/50 transition whitespace-nowrap';
-      return wrap('<button type="button" onclick="event.stopPropagation(); window.openMaintForm(\'' + key.replace(/'/g, "\\'") + '\', \'' + spId.replace(/'/g, "\\'") + '\', ' + ctx.visitNo + ', \'' + ctx.nextDeadlineStr + '\', \'\', ' + ctx.totalExpectedRounds + ', true)" class="' + btnCls + '"><i class="fa-solid fa-calendar-day mr-1"></i>บันทึกวันล้างแผง</button>');
+      return wrap('');
     };
 
     window._maintNwManageState = { groupKey: '', auth: false, filter: '' };
@@ -7723,12 +7797,12 @@ window.toggleMaintSubRows = function(rowId, evt) {
         var immBtn = '<button onclick="' + (layout === 'table' ? 'event.stopPropagation(); ' : '') + 'window.openMaintForm(\'' + key + '\', \'' + groupTargetIds.join(',') + '\', ' + visitNo + ', \'' + nextDeadlineStr + '\', \'\', ' + totalExpectedRounds + ')" class="' + btnBase + ' border-2 border-royal-300 dark:border-royal-600 text-royal-700 dark:text-royal-300 bg-white dark:bg-slate-800 hover:bg-royal-50 dark:hover:bg-slate-700"><i class="fa-solid fa-bolt"></i> ' + (layout === 'card' ? 'บันทึกทันที' : 'บันทึกทันที') + '</button>';
         if (g.isNationwide) {
           btns.actionsHtml = layout === 'card'
-            ? '<div class="grid grid-cols-1 gap-1">' + startBtn + '</div><p class="text-[9px] text-slate-400 dark:text-slate-500 mt-1 text-center leading-tight"><i class="fa-solid fa-circle-info mr-0.5"></i>บันทึกวันล้าง → เลือกสาขาด้านล่าง</p>'
-            : '<div class="flex flex-wrap gap-2 justify-end items-center">' + startBtn + '<span class="text-[10px] text-slate-400 hidden xl:inline">วันล้างแผง → ขยายสาขาย่อย</span></div>';
+            ? '<div class="grid grid-cols-1 gap-1">' + startBtn + '</div>'
+            : '<div class="flex flex-wrap gap-2 justify-end items-center">' + startBtn + '</div>';
         } else {
           btns.actionsHtml = layout === 'card'
-            ? '<div class="grid grid-cols-2 gap-1">' + startBtn + immBtn + '</div>'
-            : '<div class="flex flex-wrap gap-2 justify-end">' + startBtn + immBtn + '</div>';
+            ? '<div class="grid grid-cols-1 gap-1">' + startBtn + '</div>'
+            : '<div class="flex flex-wrap gap-2 justify-end">' + startBtn + '</div>';
         }
       }
       return btns;
