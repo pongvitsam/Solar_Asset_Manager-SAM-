@@ -376,11 +376,20 @@ pub fn complete_maint_workflow(ctx: &Ctx, conn: &Connection, data: &JMap, user_n
     Ok(ok_status())
 }
 
+/// workflow นี้เคยปิดงานแล้ว และแถวประวัติของรอบยังอยู่
+fn has_live_maint_row(conn: &Connection, maint_row_id: &str) -> R<bool> {
+    let id = maint_row_id.trim();
+    if id.is_empty() { return Ok(false); }
+    Ok(conn.query_row("SELECT EXISTS(SELECT 1 FROM maintenance WHERE row_id=?)", [id], |r| r.get(0))?)
+}
+
 /// Go: cancelMaintWorkflow
 pub fn cancel_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &str) -> Res {
     let user = get_user_record(conn, user_name)?;
-    let dept: Option<String> = conn.query_row("SELECT department FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| col_s(r, 0)).optional()?;
-    let Some(dept) = dept else { return Ok(denied("ไม่พบ workflow")) };
+    let row = conn
+        .query_row("SELECT department,status,maint_row_id FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?, col_s(r, 2)?)))
+        .optional()?;
+    let Some((dept, status, maint_row_id)) = row else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
     // ถ้ารอบนี้มีแถวประวัติอยู่แล้ว (เช่น เปิดแก้ไขรอบเดิมแล้วกดยกเลิก) ให้ย้ายไฟล์ของ workflow กลับไปผูกกับประวัติ ไม่ให้ไฟล์ค้างกับ workflow ที่ยกเลิก
     let wf_info: Option<(String, String)> = conn
@@ -399,6 +408,12 @@ pub fn cancel_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
             }
         }
     }
+    // เปิดแก้ไขรอบที่ปิดงานแล้วแล้วกดยกเลิก = เลิกแก้ไข ไม่ใช่ทิ้ง workflow → กลับเป็นปิดงาน
+    if status == "in_progress" && has_live_maint_row(conn, &maint_row_id)? {
+        conn.execute("UPDATE maint_workflow SET status='completed',completed_at=? WHERE workflow_id=?", params![now_utc(), workflow_id])?;
+        log_action(conn, "MAINT_WORKFLOW", &format!("ยกเลิกการแก้ไข workflow {}", workflow_id), user_name);
+        return Ok(ok_status());
+    }
     conn.execute("UPDATE maint_workflow SET status='cancelled',completed_at=? WHERE workflow_id=?", params![now_utc(), workflow_id])?;
     log_action(conn, "MAINT_WORKFLOW", &format!("ยกเลิก workflow {}", workflow_id), user_name);
     Ok(ok_status())
@@ -408,11 +423,19 @@ pub fn cancel_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &s
 pub fn reopen_maint_workflow(conn: &Connection, workflow_id: &str, user_name: &str) -> Res {
     let user = get_user_record(conn, user_name)?;
     let row = conn
-        .query_row("SELECT department,status FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?)))
+        .query_row("SELECT department,status,maint_row_id,group_key,visit_no FROM maint_workflow WHERE workflow_id=?", [workflow_id],
+            |r| Ok((col_s(r, 0)?, col_s(r, 1)?, col_s(r, 2)?, col_s(r, 3)?, col_s(r, 4)?)))
         .optional()?;
-    let Some((dept, status)) = row else { return Ok(denied("ไม่พบ workflow")) };
+    let Some((dept, status, maint_row_id, group_key, visit_no)) = row else { return Ok(denied("ไม่พบ workflow")) };
     if !user_can_edit_maint_workflow(user.as_ref(), &dept) { return Ok(denied("ไม่มีสิทธิ์")); }
-    if status != "completed" { return Ok(denied("workflow นี้ยังไม่ได้ปิดงาน")); }
+    // กู้ workflow ที่เคยปิดงานแล้วถูกยกเลิกตอนเปิดแก้ไข (ประวัติของรอบยังอยู่ และไม่มี workflow อื่นแทนที่)
+    let restorable = status == "cancelled" && has_live_maint_row(conn, &maint_row_id)? && {
+        let replaced: bool = conn.query_row(
+            "SELECT EXISTS(SELECT 1 FROM maint_workflow WHERE group_key=? AND visit_no=? AND status<>'cancelled' AND workflow_id<>?)",
+            params![group_key, visit_no, workflow_id], |r| r.get(0))?;
+        !replaced
+    };
+    if status != "completed" && !restorable { return Ok(denied("workflow นี้ยังไม่ได้ปิดงาน")); }
     // ตอนปิดงาน ไฟล์ถูกย้ายไปผูกกับประวัติ (maintenance) → ย้ายกลับมาที่ workflow เพื่อให้เห็น/แก้ไข/ลบไฟล์ได้
     let wf_row: Option<(String, String)> = conn
         .query_row("SELECT target_project_ids,maint_row_id FROM maint_workflow WHERE workflow_id=?", [workflow_id], |r| Ok((col_s(r, 0)?, col_s(r, 1)?)))

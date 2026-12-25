@@ -289,6 +289,30 @@ fn move_or_copy(old: &Path, new: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// ลบโฟลเดอร์ `dir` และโฟลเดอร์ชั้นบนที่ว่างตามกัน แต่ไม่แตะ `root` เอง
+/// ใช้ remove_dir ซึ่งลบได้เฉพาะโฟลเดอร์ที่ว่างจริง จึงไม่มีทางลบไฟล์
+fn prune_empty_dirs(root: &Path, dir: &Path) {
+    let Ok(root) = abs_root(root) else { return };
+    let mut cur = Some(dir);
+    while let Some(d) = cur {
+        if d == root || !d.starts_with(&root) || std::fs::remove_dir(d).is_err() {
+            return;
+        }
+        cur = d.parent();
+    }
+}
+
+/// เก็บกวาดโฟลเดอร์ว่างที่ค้างอยู่ใต้ `dir` (ไม่ลบ `dir` เอง ไม่ตามลิงก์)
+fn sweep_empty_dirs(dir: &Path) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for e in rd.flatten() {
+        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            sweep_empty_dirs(&e.path());
+            let _ = std::fs::remove_dir(e.path());
+        }
+    }
+}
+
 fn now_utc_rfc3339() -> String {
     chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
@@ -869,6 +893,7 @@ fn delete_project_file_at(conn: &Connection, root: &Path, file_id: &str, user_na
             let _ = std::fs::remove_file(p);
         }
     }
+    prune_empty_dirs(root, &dir);
     conn.execute("DELETE FROM project_file_meta WHERE id=?", params![file_id])?;
     auth::log_action(conn, "PROJECT_FILE", &format!("ลบไฟล์ {}", rec.display_name), user_name);
     Ok(ok_status())
@@ -960,6 +985,7 @@ fn move_project_file(conn: &Connection, root: &Path, data: &JMap, user_name: &st
     let new_path = disk_path_of(&new_dir, &rec.storage_name)?;
     if old_path != new_path {
         if let Err(e) = move_or_copy(&old_path, &new_path) {
+            prune_empty_dirs(root, &new_dir);
             return Ok(denied(&format!("ย้ายไฟล์ไม่สำเร็จ: {}", e)));
         }
     }
@@ -967,6 +993,7 @@ fn move_project_file(conn: &Connection, root: &Path, data: &JMap, user_name: &st
         "UPDATE project_file_meta SET category=?,context_id=?,folder_id=?,disk_rel_dir=? WHERE id=?",
         params![target_category, target_context_id, target_folder_id, new_rel, file_id],
     )?;
+    prune_empty_dirs(root, &old_dir);
     Ok(ok_status())
 }
 
@@ -1015,8 +1042,10 @@ fn migrate_files_between_contexts_f(
         }
         let (Ok(old_path), Ok(new_path)) = (disk_path_of(&old_dir, &rec.storage_name), disk_path_of(&new_dir, &rec.storage_name)) else { continue };
         if old_path != new_path && move_or_copy(&old_path, &new_path).is_err() {
+            prune_empty_dirs(root, &new_dir);
             continue;
         }
+        prune_empty_dirs(root, &old_dir);
         let _ = conn.execute(
             "UPDATE project_file_meta SET category=?,context_id=?,folder_id=?,disk_rel_dir=? WHERE id=?",
             params![to_cat, to_ctx, new_folder, new_rel, file_id],
@@ -1035,12 +1064,104 @@ pub fn migrate_maint_workflow_disk_files(conn: &Connection, wf_id: &str, maint_r
     migrate_files_between_contexts_f(conn, &global_root(), pid, FILE_CAT_MAINT_WORKFLOW, wf, FILE_CAT_MAINTENANCE, row, true, "")
 }
 
+/// ตัดช่องว่าง/เครื่องหมายออก ให้ "มท 5303.19/36533" ตรงกับ "มท5303.19-36533"
+fn letter_key(s: &str) -> String {
+    s.chars().filter(|c| c.is_alphanumeric()).flat_map(|c| c.to_lowercase()).collect()
+}
+
+/// ชื่อไฟล์มีเลขหนังสือนี้อยู่ (ไม่นับกรณีเลขยาวกว่า เช่น 67 กับ 670)
+fn name_has_letter(name_key: &str, key: &str) -> bool {
+    key.chars().count() >= 6
+        && name_key.match_indices(key).any(|(i, m)| !name_key[i + m.len()..].starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// หาเลขขั้นของไฟล์ที่ข้อมูลขั้นหายไป (เวอร์ชันเก่าล้างค่านี้ตอนปิดงาน หรือเหมาเป็นขั้น 3)
+/// files = (folder_id, ชื่อไฟล์, เวลาอัปโหลด) ; letters = (ขั้น, เลขหนังสือ) เรียงตามขั้น
+/// 1) เทียบเลขหนังสือในชื่อไฟล์  2) ไฟล์ที่อัปโหลดห่างกันไม่เกิน 60 วินาทีถือเป็นชุดเดียวกัน
+fn infer_file_steps(files: &[(String, String, String)], letters: &[(i64, String)]) -> Vec<Option<i64>> {
+    let keys: Vec<(i64, String)> = letters
+        .iter()
+        .flat_map(|(n, l)| l.split(',').map(move |x| (*n, letter_key(x))))
+        .collect();
+    let by_name: Vec<Option<i64>> = files
+        .iter()
+        .map(|(folder, name, _)| {
+            if !matches!(folder.trim(), "" | "3") {
+                return None;
+            }
+            let nk = letter_key(name);
+            keys.iter().find(|(_, k)| name_has_letter(&nk, k)).map(|(n, _)| *n)
+        })
+        .collect();
+    let ts: Vec<Option<i64>> = files.iter().map(|f| chrono::DateTime::parse_from_rfc3339(f.2.trim()).ok().map(|t| t.timestamp())).collect();
+    (0..files.len())
+        .map(|i| {
+            if by_name[i].is_some() || !matches!(files[i].0.trim(), "" | "3") {
+                return by_name[i];
+            }
+            let t = ts[i]?;
+            (0..files.len())
+                .filter(|&j| files[j].0.trim() == files[i].0.trim())
+                .filter_map(|j| Some(((ts[j]? - t).abs(), by_name[j]?)))
+                .filter(|(d, _)| *d <= 60)
+                .min_by_key(|(d, _)| *d)
+                .map(|(_, n)| n)
+        })
+        .collect()
+}
+
+/// ใส่เลขขั้นให้ไฟล์ของประวัติก่อนย้ายกลับเข้า workflow (path ของหมวดบำรุงรักษาไม่ขึ้นกับ folder_id จึงไม่ต้องย้ายไฟล์)
+fn restore_file_steps(conn: &Connection, wf: &str, row: &str, pid: &str) -> R<()> {
+    let mut st = conn.prepare("SELECT step_no,letter_no FROM maint_workflow_steps WHERE workflow_id=? ORDER BY step_no")?;
+    let letters: Vec<(i64, String)> = st.query_map([wf], |r| Ok((r.get(0)?, txo(r, 1))))?.collect::<Result<_, _>>()?;
+    let mut st = conn.prepare("SELECT id,folder_id,display_name,uploaded_at FROM project_file_meta WHERE project_id=? AND category=? AND context_id=?")?;
+    let rows: Vec<(String, (String, String, String))> = st
+        .query_map(params![pid, FILE_CAT_MAINTENANCE, row], |r| Ok((txo(r, 0), (txo(r, 1), txo(r, 2), txo(r, 3)))))?
+        .collect::<Result<_, _>>()?;
+    let files: Vec<_> = rows.iter().map(|x| x.1.clone()).collect();
+    for ((id, _), step) in rows.iter().zip(infer_file_steps(&files, &letters)) {
+        if let Some(n) = step {
+            conn.execute("UPDATE project_file_meta SET folder_id=? WHERE id=?", params![n.to_string(), id])?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod step_tests {
+    use super::infer_file_steps;
+    fn f(folder: &str, name: &str, at: &str) -> (String, String, String) {
+        (folder.into(), name.into(), format!("2026-12-24T12:{}Z", at))
+    }
+    #[test]
+    fn infers_steps_from_letters_and_upload_batch() {
+        let letters = vec![
+            (1, "TC-PML-2026-670, TC-PML-2026-672".to_string()),
+            (2, "มท 5303.19/34574".to_string()),
+            (3, String::new()),
+            (4, "TC-PML-2026-873, TC-PML-2026-672".to_string()),
+        ];
+        let files = vec![
+            f("3", "TC-PML-2026-672 แผน.pdf", "21:48"),
+            f("3", "TC-PML-2026-873 รายงาน.pdf", "24:44"),
+            f("3", "TC-PML-2026-875 รายงาน.pdf", "24:44"),
+            f("", "มท5303.19-34574 แจ้งแผน.pdf", "22:10"),
+            f("", "รายชื่อ.pdf", "22:31"),
+            f("3", "รูปล้างแผง.jpg", "40:00"),
+            f("5", "TC-PML-2026-670.pdf", "21:48"),
+            f("", "TC-PML-2026-6701.pdf", "50:00"),
+        ];
+        assert_eq!(infer_file_steps(&files, &letters), vec![Some(1), Some(4), Some(4), Some(2), Some(2), None, None, None]);
+    }
+}
+
 /// ย้ายไฟล์ของประวัติบำรุงรักษากลับเป็นไฟล์ของ workflow (ใช้ตอนเปิดแก้ไข workflow ที่ปิดงานแล้ว)
 pub fn migrate_maint_disk_files_back_to_workflow(conn: &Connection, wf_id: &str, maint_row_id: &str, project_id: &str) -> R<()> {
     let (wf, row, pid) = (wf_id.trim(), maint_row_id.trim(), project_id.trim());
     if wf.is_empty() || row.is_empty() || pid.is_empty() {
         return Ok(());
     }
+    restore_file_steps(conn, wf, row, pid)?;
     // ไฟล์ที่ไม่รู้ว่าอยู่ขั้นไหน (ข้อมูลเก่า) ให้อยู่ขั้น 3 (ดำเนินการล้างแผง)
     migrate_files_between_contexts_f(conn, &global_root(), pid, FILE_CAT_MAINTENANCE, row, FILE_CAT_MAINT_WORKFLOW, wf, true, "3")
 }
@@ -1113,7 +1234,10 @@ fn delete_custom_folder(conn: &Connection, root: &Path, folder_id: &str, user_na
     }
     if !disk_rel_dir.is_empty() {
         if let Ok(dir) = abs_dir_from_rel_dir(root, &disk_rel_dir) {
-            let _ = std::fs::remove_dir_all(dir);
+            let _ = std::fs::remove_dir_all(&dir);
+            if let Some(up) = dir.parent() {
+                prune_empty_dirs(root, up);
+            }
         }
     } else if let Ok(dir) = file_disk_dir_legacy(root, &project_id, FILE_CAT_CUSTOM, "", folder_id) {
         let _ = std::fs::remove_dir_all(dir);
@@ -1142,6 +1266,7 @@ fn relocate_single_project_file(conn: &Connection, root: &Path, f: &FileRec) -> 
         std::fs::create_dir_all(&new_dir)?;
         let dst = disk_path_of(&new_dir, &f.storage_name)?;
         move_or_copy(&src, &dst)?;
+        prune_empty_dirs(root, &cur_dir);
     }
     conn.execute("UPDATE project_file_meta SET disk_rel_dir=? WHERE id=?", params![new_rel, f.id])?;
     Ok(())
@@ -1194,6 +1319,7 @@ fn migrate_project_file_disk_paths_at(conn: &Connection, root: &Path) -> R<()> {
         }
         let _ = conn.execute("UPDATE project_custom_folders SET disk_rel_dir=? WHERE id=?", params![new_rel, fid]);
     }
+    sweep_empty_dirs(root);
     Ok(())
 }
 
@@ -1220,6 +1346,7 @@ pub fn remove_project_upload_artifacts(conn: &Connection, project_id: &str) -> R
             if let Ok(p) = disk_path_of(&dir, &rec.storage_name) {
                 let _ = std::fs::remove_file(p);
             }
+            prune_empty_dirs(&root, &dir);
         }
     }
     conn.execute("DELETE FROM project_file_meta WHERE project_id=?", params![pid])?;
@@ -1231,7 +1358,10 @@ pub fn remove_project_upload_artifacts(conn: &Connection, project_id: &str) -> R
     for rel in folders {
         if !root.as_os_str().is_empty() && !rel.trim().is_empty() {
             if let Ok(abs) = abs_dir_from_rel_dir(&root, &rel) {
-                let _ = std::fs::remove_dir_all(abs);
+                let _ = std::fs::remove_dir_all(&abs);
+                if let Some(up) = abs.parent() {
+                    prune_empty_dirs(&root, up);
+                }
             }
         }
     }
@@ -1801,6 +1931,33 @@ mod tests {
         )
         .unwrap();
         id
+    }
+
+    #[test]
+    fn empty_folders_removed_after_last_file() {
+        let (_td, conn, root) = setup();
+        let a = put_file(&conn, &root, "a.pdf", FILE_CAT_LICENSE, "L1", "");
+        let b = put_file(&conn, &root, "b.pdf", FILE_CAT_LICENSE, "L1", "");
+        let rec = file_record_by_id(&conn, &a).unwrap().unwrap();
+        let dir = file_record_abs_dir(&conn, &root, &rec).unwrap();
+        delete_project_file_at(&conn, &root, &a, "admin").unwrap();
+        assert!(dir.exists(), "ยังมีไฟล์อื่นอยู่ ต้องไม่ลบโฟลเดอร์");
+        delete_project_file_at(&conn, &root, &b, "admin").unwrap();
+        assert!(!dir.exists());
+        assert!(root.exists());
+        assert_eq!(std::fs::read_dir(&root).unwrap().count(), 0, "โฟลเดอร์ชั้นบนที่ว่างต้องถูกลบด้วย");
+
+        std::fs::create_dir_all(root.join("x/y/z")).unwrap();
+        std::fs::create_dir_all(root.join("k/empty")).unwrap();
+        std::fs::write(root.join("k/keep.txt"), b"1").unwrap();
+        sweep_empty_dirs(&root);
+        assert!(!root.join("x").exists() && !root.join("k/empty").exists() && root.join("k/keep.txt").exists());
+        // นอก root ห้ามแตะ
+        let outside = root.parent().unwrap().join("outside");
+        std::fs::create_dir_all(&outside).unwrap();
+        prune_empty_dirs(&root, &outside);
+        prune_empty_dirs(&root, &root);
+        assert!(outside.exists() && root.exists());
     }
 
     #[test]

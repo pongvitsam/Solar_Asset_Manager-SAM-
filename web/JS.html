@@ -2894,7 +2894,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (r.projectIncidents) allData.projectIncidents = r.projectIncidents;
         if (r.maintenance !== undefined) {
           allData.maintenance = (r.maintenance || []).map(function(m) {
-            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '' };
+            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' };
           });
         }
         if (r.maintWorkflows !== undefined) allData.maintWorkflows = r.maintWorkflows || [];
@@ -2912,7 +2912,7 @@ document.addEventListener("DOMContentLoaded", function() {
       } else {
         allData = {
           projects: r.projects || [], companies: r.companies || [], departments: r.departments || [], statuses: r.statuses || {},
-          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '' })),
+          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' })),
           maintWorkflows: r.maintWorkflows || [],
           logs: r.logs || [], auditLogs: r.auditLogs || [], cycleOverrides: r.cycleOverrides || {}, cycleOverrideMeta: r.cycleOverrideMeta || {}, settings: r.settings || {},
           licenseTypes: r.licenseTypes || [], projectLicenses: r.projectLicenses || [], projectLicenseHistory: r.projectLicenseHistory || [], projectIncidents: r.projectIncidents || [],
@@ -6398,6 +6398,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
           canEdit: !window.mwfUi.readOnly,
           compact: true
         });
+        window._mwfRenderRoundFiles(window._mwfGetWorkflow(wfId) || wf, mount, step);
         return;
       }
       window._mwfInitStepFiles(sd);
@@ -7206,10 +7207,12 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var step = window.mwfUi.step;
       var ro = window.mwfUi.readOnly;
       document.getElementById('mwfBtnPrev').classList.toggle('hidden', step <= 1);
-      document.getElementById('mwfBtnCancel').classList.toggle('hidden', ro || !wf || wf.Status !== 'in_progress');
+      var cancelBtn = document.getElementById('mwfBtnCancel');
+      cancelBtn.classList.toggle('hidden', ro || !wf || wf.Status !== 'in_progress');
+      cancelBtn.textContent = (wf && String(wf.MaintRowId || '').trim()) ? 'ยกเลิกการแก้ไข' : 'ยกเลิก workflow';
       document.getElementById('mwfBtnComplete').classList.toggle('hidden', step !== 5 || ro);
       var reopenBtn = document.getElementById('mwfBtnReopen');
-      if (reopenBtn) reopenBtn.classList.toggle('hidden', ro || !wf || wf.Status !== 'completed');
+      if (reopenBtn) reopenBtn.classList.toggle('hidden', ro || !wf || wf.Status === 'in_progress');
     };
 
     window._mwfCollectStepPayload = function(step) {
@@ -7389,12 +7392,18 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     window.cancelMaintWorkflowConfirm = function() {
-      Swal.fire({ title: 'ยกเลิก workflow?', icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30' }).then(function(r) {
+      var wfId = document.getElementById('mwfWorkflowId').value;
+      var wf0 = window._mwfGetWorkflow(wfId);
+      var reopened = !!(wf0 && String(wf0.MaintRowId || '').trim());
+      Swal.fire({
+        title: reopened ? 'ยกเลิกการแก้ไข?' : 'ยกเลิก workflow?',
+        html: reopened ? 'รอบนี้จะกลับเป็น "เสร็จสิ้น" และยังเปิดแก้ไขได้อีก<br>ข้อมูลที่บันทึกอัตโนมัติไปแล้วจะยังอยู่' : '',
+        icon: 'warning', showCancelButton: true, confirmButtonColor: '#FF3B30'
+      }).then(function(r) {
         if (!r.isConfirmed) return;
-        var wfId = document.getElementById('mwfWorkflowId').value;
         window._mwfRpc('cancelMaintWorkflow', wfId, window.currentUser.username, function() {
           window.closeModal('maintWorkflowModal');
-          window.showToast('ยกเลิก workflow แล้ว');
+          window.showToast(reopened ? 'ยกเลิกการแก้ไขแล้ว' : 'ยกเลิก workflow แล้ว');
           window.fetchData();
         });
       });
@@ -8056,12 +8065,65 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
       });
     };
 
+    // เปิดจากปุ่มแก้ไขประวัติ: เริ่มดูที่ขั้น 1 (ไม่ใช่ขั้นล่าสุดซึ่งอาจไม่มีข้อมูล)
+    window._mwfShowFirstStep = function(wfId) {
+      var wf = window._mwfGetWorkflow(wfId);
+      if (!wf) return;
+      window.mwfUi.step = 1;
+      window._mwfUpdateTitle(wf);
+      window.renderMwfStepper(wf);
+      window.renderMwfStepBody(wf);
+      window.updateMwfNavButtons(wf);
+    };
+
+    // ไฟล์ของขั้นอื่นในรอบนี้ แยกตามขั้น (รวมไฟล์ที่ย้ายไปอยู่กับประวัติหลังปิดงาน) แสดงใต้ไฟล์ของขั้นที่กำลังดู
+    window._mwfRenderRoundFiles = function(wf, mount, curStep) {
+      var pid = String((wf && wf.TargetProjectIds) || '').split(',')[0].trim();
+      if (!pid || !mount || !mount.parentNode) return;
+      var box = document.createElement('div');
+      mount.parentNode.insertBefore(box, mount.nextSibling);
+      box.addEventListener('click', function(e) {
+        var btn = e.target.closest('.mh-preview-file');
+        if (btn) window.openCtxFilePreview(btn.getAttribute('data-id'), btn.getAttribute('data-name'), btn.getAttribute('data-mime'));
+      });
+      var rowId = String(wf.MaintRowId || '').trim();
+      Promise.all([
+        window.fetchMwfDiskFilesByWorkflow(wf.WorkflowID, pid),
+        rowId ? window.fetchMaintDiskFilesByRow([pid]) : Promise.resolve({})
+      ]).then(function(res) {
+        var html = '', hist = (rowId && res[1][rowId]) || [];
+        var stepOf = function(f) { return String(f.FolderID || f.folderId || '').trim(); };
+        window.MAINT_WORKFLOW_STEPS.forEach(function(st) {
+          var no = String(st.no);
+          // ไฟล์ของขั้นที่กำลังดูแสดงในกล่องไฟล์แนบอยู่แล้ว ยกเว้นไฟล์ที่ยังอยู่กับประวัติ
+          var list = (no === String(curStep) ? [] : (res[0][no] || [])).concat(hist.filter(function(f) { return stepOf(f) === no; }));
+          html += window.renderCtxFilesListHtml(list, { title: 'ขั้น ' + st.no + ' · ' + st.title });
+        });
+        html += window.renderCtxFilesListHtml(hist.filter(function(f) { return !stepOf(f); }), { title: 'ไฟล์ในประวัติบำรุงรักษา' });
+        if (html) box.innerHTML = '<p class="mt-5 text-xs font-bold text-slate-500 uppercase"><i class="fa-solid fa-folder-open mr-1"></i>ไฟล์อื่นของรอบนี้ (แยกตามขั้น)</p>' + html;
+      });
+    };
+
     window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr, linkedWfId, groupKey) {
       // รอบที่บันทึกผ่าน workflow: เปิดเป็น workflow ทีละขั้นตอน (ข้อมูลเดิมครบ) ให้แก้ไขแต่ละขั้นได้
       (function() {
         var p0 = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pId); });
         var isNw0 = !!(p0 && window.getProjectCategory(p0) === 'nationwide');
-        var wf0 = (linkedWfId && window._mwfGetWorkflow(linkedWfId)) || window._mwfFindCompletedForMaint(pId, vNo, rowId);
+        var wf0 = (linkedWfId && window._mwfGetWorkflow(linkedWfId)) || window._mwfFindCompletedForMaint(pId, vNo, rowId)
+          // รอบที่เปิดแก้ไขค้างไว้ (กำลังดำเนินการ) ต้องกลับเข้า workflow เดิม ไม่ใช่ฟอร์มรายสาขา
+          || (allData.maintWorkflows || []).find(function(w) {
+            if (String(w.Status) !== 'in_progress') return false;
+            if (rowId && String(w.MaintRowId || '') === String(rowId)) return true;
+            return String(w.VisitNo) === String(vNo) && String(w.TargetProjectIds || '').split(',').map(function(x) { return x.trim(); }).indexOf(String(pId)) >= 0;
+          })
+          // รอบที่เคยปิดงานแล้วแต่ถูกยกเลิกตอนเปิดแก้ไข: ประวัติยังอยู่ → เปิด workflow เดิมให้กู้กลับมาแก้ได้
+          || (allData.maintWorkflows || []).find(function(w) {
+            var mr = String(w.MaintRowId || '').trim();
+            if (!window._mwfIsCancelled(w) || !mr || !(w.Steps || []).length) return false;
+            if (!(allData.maintenance || []).some(function(m) { return String(m.RowId || '') === mr; })) return false;
+            if (rowId && mr === String(rowId)) return true;
+            return String(w.VisitNo) === String(vNo) && String(w.TargetProjectIds || '').split(',').map(function(x) { return x.trim(); }).indexOf(String(pId)) >= 0;
+          });
         // Nationwide: รอบที่บันทึกผ่าน workflow ให้เปิดเป็น workflow เช่นกัน; รอบที่บันทึกรายสาขาโดยตรง (ไม่มี workflow) ใช้ฟอร์มแก้ไขรายสาขาเดิม
         if (isNw0 && !wf0) return;
         if (!wf0) {
@@ -8078,7 +8140,8 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
         window._mwfEditHandled = true;
         window.closeModal('maintHistoryModal');
         window.openMaintWorkflow(wf0.WorkflowID, title0, wf0.VisitNo || vNo, tc0);
-        if (!window.mwfUi.readOnly) setTimeout(function() { window.reopenMaintWorkflowConfirm(); }, 250);
+        window._mwfShowFirstStep(wf0.WorkflowID);
+        if (!window.mwfUi.readOnly && wf0.Status !== 'in_progress') setTimeout(function() { window.reopenMaintWorkflowConfirm(); }, 250);
       })();
       if (window._mwfEditHandled) { window._mwfEditHandled = false; return 'workflow'; }
       window.closeModal('maintHistoryModal'); document.getElementById('mId').value = pId; document.getElementById('mTargetIds').value = pId; document.getElementById('mVisitNo').value = vNo; document.getElementById('mRowId').value = rowId; 
