@@ -944,6 +944,17 @@
       color: #60a5fa;
     }
 
+    /* สถานะอยู่ระหว่างบำรุงรักษา: สีส้มกระพริบ */
+    @keyframes wf-blink {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+    .wf-blink {
+      background: #f97316 !important;
+      color: #fff !important;
+      border-color: #f97316 !important;
+      animation: wf-blink 1s ease-in-out infinite;
+    }
     @keyframes maint-wf-pulse-ring {
       0%, 100% { box-shadow: 0 0 0 0 rgba(255, 149, 0, 0.45); }
       50% { box-shadow: 0 0 0 8px rgba(255, 149, 0, 0); }

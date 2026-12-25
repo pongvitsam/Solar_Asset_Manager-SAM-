@@ -350,7 +350,7 @@ pub fn list_projects(conn: &Connection) -> R<Value> {
 }
 
 pub fn list_maintenance(conn: &Connection) -> R<Value> {
-    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,''),COALESCE(site_actual_date,''),COALESCE(site_remarks,''),COALESCE(site_recorder,'') FROM maintenance")?;
+    let mut st = conn.prepare("SELECT project_id,visit_no,scheduled_date,actual_date,remarks,row_id,files,cycle_matched,COALESCE(actual_date_start,''),COALESCE(recorder_name,''),COALESCE(site_actual_date,''),COALESCE(site_remarks,''),COALESCE(site_recorder,''),COALESCE(site_actual_date_start,'') FROM maintenance")?;
     let mut rows = st.query([])?;
     let mut out = vec![];
     while let Some(r) = rows.next()? {
@@ -358,7 +358,7 @@ pub fn list_maintenance(conn: &Connection) -> R<Value> {
             "ProjectID": col_str(r, 0)?, "VisitNo": col_str(r, 1)?, "ScheduledDate": col_str(r, 2)?,
             "ActualDate": col_str(r, 3)?, "ActualDateStart": col_str(r, 8)?, "RecorderName": col_str(r, 9)?, "Remarks": col_str(r, 4)?,
             "RowId": col_str(r, 5)?, "Files": col_str(r, 6)?, "CycleMatched": col_str(r, 7)?,
-            "SiteActualDate": col_str(r, 10)?, "SiteRemarks": col_str(r, 11)?, "SiteRecorder": col_str(r, 12)?,
+            "SiteActualDate": col_str(r, 10)?, "SiteRemarks": col_str(r, 11)?, "SiteRecorder": col_str(r, 12)?, "SiteActualDateStart": col_str(r, 13)?,
         }));
     }
     Ok(vec_or_null(out))
@@ -1098,13 +1098,19 @@ pub fn set_maintenance_site_actual(ctx: &Ctx, conn: &Connection, data: &JMap, us
         return Ok(d);
     }
     let date = g("siteActualDate").trim().to_string();
+    let start = g("siteActualDateStart").trim().to_string();
+    // เก็บวันเริ่มเฉพาะกรณีเป็นช่วงจริง (รูปแบบ YYYY-MM-DD เทียบกันได้โดยตรง)
+    let start = if date.is_empty() || start == date { String::new() } else { start };
+    if !start.is_empty() && start > date {
+        return Ok(denied("วันเริ่มต้องไม่อยู่หลังวันสิ้นสุด"));
+    }
     let remarks: String = g("siteRemarks").trim().chars().take(500).collect();
     let recorder: String = g("siteRecorder").trim().chars().take(120).collect();
     conn.execute(
-        "UPDATE maintenance SET site_actual_date=?,site_remarks=?,site_recorder=? WHERE row_id=?",
-        params![date, remarks, recorder, row_id],
+        "UPDATE maintenance SET site_actual_date=?,site_actual_date_start=?,site_remarks=?,site_recorder=? WHERE row_id=?",
+        params![date, start, remarks, recorder, row_id],
     )?;
-    log_action(conn, "วันล้างแผงจริงรายสาขา", &format!("รอบ {} ({}) วันจริง={}", visit_no, pid, if date.is_empty() { "ล้างค่า" } else { &date }), user_name);
+    log_action(conn, "วันล้างแผงจริงรายสาขา", &format!("รอบ {} ({}) วันจริง={}", visit_no, pid, if date.is_empty() { "ล้างค่า".to_string() } else if start.is_empty() { date.clone() } else { format!("{} ถึง {}", start, date) }), user_name);
     log_audit_record(conn, user_name, "MAINTENANCE", &row_id, "UPDATE", &format!("siteActual visitNo={}", visit_no));
     Ok(ok_status())
 }

@@ -426,6 +426,10 @@ document.addEventListener("DOMContentLoaded", function() {
         return;
       }
       fp.altInput.value = window.formatDateTH(d);
+      var last = fp.selectedDates[fp.selectedDates.length - 1];
+      if (fp.config && fp.config.mode === 'range' && fp.selectedDates.length > 1 && last.getTime() !== d.getTime()) {
+        fp.altInput.value = window.formatDateTH(d) + ' – ' + window.formatDateTH(last);
+      }
     };
 
     window._syncFlatpickrAltInputClasses = function(instance) {
@@ -2894,7 +2898,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (r.projectIncidents) allData.projectIncidents = r.projectIncidents;
         if (r.maintenance !== undefined) {
           allData.maintenance = (r.maintenance || []).map(function(m) {
-            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' };
+            return { ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteActualDateStart: m.SiteActualDateStart || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' };
           });
         }
         if (r.maintWorkflows !== undefined) allData.maintWorkflows = r.maintWorkflows || [];
@@ -2912,7 +2916,7 @@ document.addEventListener("DOMContentLoaded", function() {
       } else {
         allData = {
           projects: r.projects || [], companies: r.companies || [], departments: r.departments || [], statuses: r.statuses || {},
-          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' })),
+          maintenance: (r.maintenance || []).map(m => ({ ProjectID: m.ProjectID || m.projectId || '', ActualDate: m.ActualDate || m.actualDate || '', ActualDateStart: m.ActualDateStart || m.actualDateStart || '', ScheduledDate: m.ScheduledDate || m.scheduledDate || '', VisitNo: m.VisitNo || m.visitNo || '', Remarks: m.Remarks || m.remarks || '', Files: m.Files || m.files || '[]', CycleMatched: m.CycleMatched || m.cycleMatched || '', RecorderName: m.RecorderName || m.recorderName || '', RowId: m.RowId || m.rowId || m.id || '', SiteActualDate: m.SiteActualDate || '', SiteActualDateStart: m.SiteActualDateStart || '', SiteRemarks: m.SiteRemarks || '', SiteRecorder: m.SiteRecorder || '' })),
           maintWorkflows: r.maintWorkflows || [],
           logs: r.logs || [], auditLogs: r.auditLogs || [], cycleOverrides: r.cycleOverrides || {}, cycleOverrideMeta: r.cycleOverrideMeta || {}, settings: r.settings || {},
           licenseTypes: r.licenseTypes || [], projectLicenses: r.projectLicenses || [], projectLicenseHistory: r.projectLicenseHistory || [], projectIncidents: r.projectIncidents || [],
@@ -5961,6 +5965,8 @@ document.addEventListener("DOMContentLoaded", function() {
           borderColor = 'border-amber-400 shadow-lg';
           animationClass = 'maint-card--in-progress';
           sortPriority = 0;
+          statusText = window.getMaintWorkflowShortLabel(activeWfCard);
+          statusColor = 'wf-blink';
         }
 
         if (g.isNationwide) {
@@ -6164,7 +6170,11 @@ document.addEventListener("DOMContentLoaded", function() {
           activeWf: activeWfTbl
         });
         let wfBadgeTbl = tblActions.badge ? '<br>' + tblActions.badge : '';
-        if (activeWfTbl) sortPriority = 0;
+        if (activeWfTbl) {
+          sortPriority = 0;
+          statusText = window.getMaintWorkflowShortLabel(activeWfTbl);
+          statusColor = 'wf-blink';
+        }
 
         let headerTitle = '';
         if (g.isNationwide) {
@@ -7485,15 +7495,37 @@ window.toggleMaintSubRows = function(rowId, evt) {
       return (allData.maintenance || []).filter(function(m) { return String(m.ProjectID || '').trim() === spId; })
         .sort(function(a, b) { return vn(b) - vn(a); });
     };
+    window.formatSiteActualDisplay = function(m) {
+      return window.formatMaintActualDateDisplay({ ActualDate: m.SiteActualDate, ActualDateStart: m.SiteActualDateStart });
+    };
+    // flatpickr ของช่องวันล้างจริง: โหมดวันเดียว หรือช่วงเริ่ม–สิ้นสุด
+    window.initSiteActualPicker = function(dates) {
+      var el = document.getElementById('saDate');
+      var range = document.getElementById('saMode').value === 'range';
+      if (el._flatpickr) el._flatpickr.destroy();
+      flatpickr(el, Object.assign(window._flatpickrDayConfig(false), { mode: range ? 'range' : 'single' }));
+      window._syncFlatpickrAltInputClasses(el._flatpickr);
+      el._flatpickr.altInput.style.cssText = el.style.cssText;
+      if (dates.length) el._flatpickr.setDate(range ? [dates[0], dates[dates.length - 1]] : dates[dates.length - 1], false);
+      window._syncFlatpickrThDisplay(el._flatpickr);
+    };
+    // คืน { start, end } แบบ YYYY-MM-DD (start ว่างเมื่อเป็นวันเดียว)
+    window.getSiteActualDates = function() {
+      var el = document.getElementById('saDate');
+      var picked = (el && el._flatpickr) ? el._flatpickr.selectedDates : [];
+      if (!picked.length) return { start: '', end: '' };
+      var first = window.formatForDateInput(picked[0]), last = window.formatForDateInput(picked[picked.length - 1]);
+      return { start: first === last ? '' : first, end: last };
+    };
     window.siteActualBadgeHtml = function(spId) {
       var rows = window.getSiteVisitRows(spId);
       if (!rows.length) return '<span class="mc-sub">-</span>';
       var m = rows[0];
       var d = String(m.SiteActualDate || '').trim();
-      return d ? '<span class="mc-pill k-ok" title="วันล้างจริง รอบที่ ' + window.esc(String(m.VisitNo)) + '">' + window.esc(window.formatDateTH(d)) + '</span>'
+      return d ? '<span class="mc-pill k-ok" title="วันล้างจริง รอบที่ ' + window.esc(String(m.VisitNo)) + '">' + window.esc(window.formatSiteActualDisplay(m)) + '</span>'
                : '<span class="mc-pill k-soon" title="รอบที่ ' + window.esc(String(m.VisitNo)) + '">ยังไม่ระบุวันจริง</span>';
     };
-    window.openSiteActualDialog = function(spId) {
+    window.openSiteActualDialog = function(spId, rowId) {
       spId = String(spId || '').trim();
       var sp = (window.getUniqueProjects ? window.getUniqueProjects() : []).find(function(p) { return String(p.ID || p.id || '').trim() === spId; });
       if (sp && !window.checkAccess(window.projectDeptId(sp))) { Swal.fire('ไม่มีสิทธิ์', 'คุณไม่มีสิทธิ์แก้ไขโครงการของแผนกนี้', 'warning'); return; }
@@ -7509,7 +7541,9 @@ window.toggleMaintSubRows = function(rowId, evt) {
         title: 'ระบุวันล้างแผงจริง',
         html: '<div style="text-align:left;font-size:13px"><p style="margin-bottom:.6rem"><b>' + window.esc(name) + '</b><br><span style="color:#64748b;font-size:12px">บันทึกอยู่ในรอบเดิม ไม่ทำให้จำนวนรอบเพิ่ม</span></p>' +
           '<label style="font-weight:700;font-size:12px">รอบ</label><select id="saVisit" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%">' + opts + '</select>' +
-          '<label style="font-weight:700;font-size:12px">วันล้างจริง (เว้นว่าง = ล้างค่า)</label><input id="saDate" type="text" class="swal2-input" style="margin:.3rem 0 .3rem;width:100%" placeholder="เลือกวันที่">' +
+          '<label style="font-weight:700;font-size:12px">วันล้างจริง (เว้นว่าง = ล้างค่า)</label>' +
+          '<select id="saMode" class="swal2-input" style="margin:.3rem 0 0;width:100%"><option value="single">วันเดียว</option><option value="range">ช่วงเวลา (ล้างหลายวัน)</option></select>' +
+          '<input id="saDate" type="text" class="swal2-input" style="margin:.3rem 0 .3rem;width:100%" placeholder="เลือกวันที่">' +
           '<div id="saWarn" style="color:#d97706;font-size:12px;min-height:1.1rem;margin-bottom:.5rem"></div>' +
           '<label style="font-weight:700;font-size:12px">ผู้บันทึก *</label><input id="saRec" type="text" class="swal2-input" style="margin:.3rem 0 .7rem;width:100%" maxlength="120" value="' + window.esc(rec) + '">' +
           '<label style="font-weight:700;font-size:12px">หมายเหตุ (ไม่บังคับ)</label><input id="saRemark" type="text" class="swal2-input" style="margin:.3rem 0 0;width:100%" maxlength="500"></div>',
@@ -7519,25 +7553,39 @@ window.toggleMaintSubRows = function(rowId, evt) {
           var sel = document.getElementById('saVisit');
           var warn = function() {
             var m = rows[parseInt(sel.value, 10) || 0];
-            var d = String((document.getElementById('saDate') || {}).value || '').trim();
+            var picked = window.getSiteActualDates();
+            var d = picked.end, from = picked.start || picked.end;
             var w = document.getElementById('saWarn'); if (!w) return;
             var s = window.formatForDateInput(m.ActualDateStart || m.ActualDate), e = window.formatForDateInput(m.ActualDate || m.ActualDateStart);
-            w.textContent = (d && s && e && (d < s || d > e)) ? '⚠ วันนี้อยู่นอกช่วงของรอบ (' + (window.formatMaintActualDateDisplay(m) || '') + ') — ยังบันทึกได้' : '';
+            w.textContent = (d && s && e && (from < s || d > e)) ? '⚠ วันที่เลือกอยู่นอกช่วงของรอบ (' + (window.formatMaintActualDateDisplay(m) || '') + ') — ยังบันทึกได้' : '';
           };
+          var pick = function(dates) {
+            window.initSiteActualPicker(dates);
+            document.getElementById('saDate')._flatpickr.config.onChange.push(warn);
+          };
+          document.getElementById('saMode').addEventListener('change', function() {
+            var el = document.getElementById('saDate');
+            pick(el._flatpickr ? el._flatpickr.selectedDates.slice() : []);
+            warn();
+          });
           var fill = function() {
             var m = rows[parseInt(sel.value, 10) || 0];
-            window.initFPAndSetDate('saDate', String(m.SiteActualDate || '').trim() || null);
-            var el = document.getElementById('saDate'); if (el && el._flatpickr) el._flatpickr.config.onChange.push(warn);
+            var saved = [m.SiteActualDateStart, m.SiteActualDate].map(window.formatForDateInput).filter(Boolean);
+            document.getElementById('saMode').value = saved.length > 1 ? 'range' : 'single';
+            pick(saved);
             document.getElementById('saRemark').value = String(m.SiteRemarks || '');
             warn();
           };
+          var preset = rows.findIndex(function(r) { return String(r.RowId || '') === String(rowId || ''); });
+          if (preset >= 0) sel.value = String(preset);
           sel.addEventListener('change', fill); fill();
         },
         preConfirm: function() {
           var who = String((document.getElementById('saRec') || {}).value || '').trim();
           if (!who) { Swal.showValidationMessage('กรุณาระบุชื่อผู้บันทึก'); return false; }
           var m = rows[parseInt(document.getElementById('saVisit').value, 10) || 0];
-          return { rowId: m.RowId, siteActualDate: String((document.getElementById('saDate') || {}).value || '').trim(),
+          var dates = window.getSiteActualDates();
+          return { rowId: m.RowId, siteActualDate: dates.end, siteActualDateStart: dates.start,
                    siteRemarks: String((document.getElementById('saRemark') || {}).value || ''), siteRecorder: who };
         }
       }).then(function(res) {
@@ -7795,7 +7843,7 @@ window.toggleMaintSubRows = function(rowId, evt) {
       var auth = opts.authBtnEnabled, layout = opts.layout || 'card';
       var activeWf = opts.activeWf || window.getActiveMaintWorkflow(key, visitNo, p0);
       var title = window.withTrialSuffixHtml(window.getNationwideGroupTitle(p0) || p0.ProjectName || p0.Company || '', p0);
-      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 border-amber-400 animate-pulse"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>' + window.getMaintWorkflowShortLabel(activeWf) + '</span>' : '';
+      var badge = activeWf ? '<span class="text-[10px] px-2 py-0.5 bg-amber-200 text-amber-900 dark:bg-amber-800/60 dark:text-amber-100 rounded-lg font-black ml-2 border-2 wf-blink"><i class="fa-solid fa-screwdriver-wrench mr-0.5"></i>' + window.getMaintWorkflowShortLabel(activeWf) + '</span>' : '';
       var btns = { badge: badge, actionsHtml: '' };
       if (!auth || opts.totalWashesDone >= totalExpectedRounds) return btns;
       var btnBase = layout === 'card'
@@ -7875,6 +7923,8 @@ window.toggleMaintSubRows = function(rowId, evt) {
     };
 
     window.openMaintHistory = function(id, phaseName, explicitGroupKey, singleSite) { 
+      // ประวัติที่เปิดเฉพาะสาขาเดียว: ปุ่มแก้ไขต้องเลือกได้ว่าจะแก้เฉพาะสาขาหรือทั้งกลุ่ม
+      window._histSingleSiteId = singleSite ? String(id || '') : '';
       window._mhSingleSite = singleSite ? String(id) : '';
       if (singleSite) { phaseName = null; explicitGroupKey = null; }
       phaseName = phaseName || null; const p = window.getUniqueProjects().find(x => String(x.ID) === String(id)); if(!p) return;
@@ -7993,6 +8043,9 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
           let cycleDisplay = actualCycle ? ' <span class="text-royal-600 dark:text-royal-400 bg-royal-50 dark:bg-royal-900/30 border border-royal-200 dark:border-royal-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm">ตรงกับงวดที่ ' + actualCycle + '/' + tC + '</span>' : '';
           let recorderDisp = m.RecorderName ? ' <span class="text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-700 border border-slate-200 dark:border-slate-600 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-regular fa-user mr-0.5"></i>ผู้บันทึก: ' + window.esc(m.RecorderName) + '</span>' : '';
           let wfStatusDisp = recorderDisp + (linkedWf ? ' <span class="text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-900/30 border border-emerald-200 dark:border-emerald-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold shadow-sm"><i class="fa-solid fa-route mr-0.5"></i>' + window.esc(window.getMaintWorkflowShortStatus(linkedWf)) + '</span>' : '');
+          if (window._histSingleSiteId && m.SiteActualDate) {
+            wfStatusDisp += ' <span class="text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-900/30 border border-amber-200 dark:border-amber-700 px-2.5 py-1 rounded-lg text-[10px] ml-2 font-bold"><i class="fa-solid fa-calendar-day mr-0.5"></i>วันล้างจริงสาขานี้: ' + window.esc(window.formatSiteActualDisplay(m)) + (m.SiteRemarks ? ' · ' + window.esc(m.SiteRemarks) : '') + '</span>';
+          }
 
           let rowIdSafe = window.esc(m.RowId || '').replace(/'/g, "\\'");
           let mProjIdSafe = window.esc(m.ProjectID || p.ID).replace(/'/g, "\\'");
@@ -8105,6 +8158,27 @@ let records = isGroupView ? window.dedupeMaintRecordsByVisitDate(recordsRaw) : r
     };
 
     window.editMaintRecord = function(pId, rowId, vNo, sDate, aDate, aDateStart, remarks, cycleMatched, filesStr, linkedWfId, groupKey) {
+      var siteId = window._histSingleSiteId;
+      var siteProj = siteId && siteId === String(pId) && window.getUniqueProjects().find(function(x) { return String(x.ID) === siteId; });
+      if (siteProj && window.getProjectCategory(siteProj) === 'nationwide' && window.checkAccess(window.projectDeptId(siteProj))) {
+        var args = arguments;
+        Swal.fire({
+          title: 'แก้ไขข้อมูลส่วนไหน?',
+          html: '<p style="font-size:13px">"เฉพาะสาขานี้" แก้วันล้างจริง ผู้บันทึก และหมายเหตุของสาขา<br>"ทั้งกลุ่ม" แก้ขั้นตอน เอกสาร และไฟล์ของรอบ ซึ่งมีผลกับทุกสาขาในกลุ่ม</p>',
+          showDenyButton: true, showCancelButton: true,
+          confirmButtonText: 'เฉพาะสาขานี้', denyButtonText: 'ทั้งกลุ่ม', cancelButtonText: 'ยกเลิก',
+          background: window.getMacTheme().bg, color: window.getMacTheme().text
+        }).then(function(res) {
+          if (res.isConfirmed) {
+            window.closeModal('maintHistoryModal');
+            window.openSiteActualDialog(siteId, rowId);
+          } else if (res.isDenied) {
+            window._histSingleSiteId = '';
+            window.editMaintRecord.apply(window, args);
+          }
+        });
+        return 'choose';
+      }
       // รอบที่บันทึกผ่าน workflow: เปิดเป็น workflow ทีละขั้นตอน (ข้อมูลเดิมครบ) ให้แก้ไขแต่ละขั้นได้
       (function() {
         var p0 = window.getUniqueProjects().find(function(x) { return String(x.ID) === String(pId); });
