@@ -3241,6 +3241,10 @@ document.addEventListener("DOMContentLoaded", function() {
       }).join('');
     };
 
+    // โครงการที่ติ๊กเลือกไว้ (key = รายการ id ของแถว) — ค้นหาหรือโหลดข้อมูลใหม่แล้วต้องไม่หาย
+    window._inspSel = {};
+    window._inspSelDept = '';
+
     window.renderInspectorProjectList = function() {
       var listEl = document.getElementById('inspMgmtProjectList');
       var countEl = document.getElementById('inspMgmtCount');
@@ -3252,6 +3256,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if (countEl) countEl.innerText = '0 โครงการ';
         return;
       }
+      if (window._inspSelDept !== dept) { window._inspSel = {}; window._inspSelDept = dept; }
       var q = (searchEl ? searchEl.value : '').toLowerCase().replace(/\s+/g, '');
       var projects = window.getInspectorDeptProjects(dept).filter(function(p) {
         if (!q) return true;
@@ -3275,18 +3280,40 @@ document.addEventListener("DOMContentLoaded", function() {
           ? '<span class="inline-block text-[10px] font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-900/30 border border-indigo-100 dark:border-indigo-800 px-1.5 py-0.5 rounded mr-1.5 shrink-0">' + window.esc(window.getInspectorDeptLabel(pDept)) + '</span>'
           : '';
         html += '<label class="flex items-start gap-3 p-3 hover:bg-slate-50 dark:hover:bg-slate-700/50 cursor-pointer transition">' +
-          '<input type="checkbox" class="bulk-insp-cb mt-1 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0" data-ids="' + window.esc(ids) + '" ' + (canEdit ? '' : 'disabled ') + 'onchange="window.updateBulkInspectorSelection()">' +
+          '<input type="checkbox" class="bulk-insp-cb mt-1 w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 shrink-0" data-ids="' + window.esc(ids) + '" ' + (canEdit ? (window._inspSel[ids] ? 'checked ' : '') : 'disabled ') + 'onchange="window.toggleInspectorPick(this)">' +
           '<div class="flex-1 min-w-0">' +
             '<p class="text-sm font-bold text-slate-700 dark:text-slate-200 truncate flex items-center flex-wrap gap-y-1">' + deptBadge + window.formatInspectorProjectTitleHtml(p) + '</p>' +
             '<p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">ผู้ตรวจปัจจุบัน: <span class="font-bold ' + (curInsp ? 'text-indigo-600 dark:text-indigo-400' : 'text-amber-500 italic') + '">' + window.esc(curInsp || '(ว่าง)') + '</span></p>' +
           '</div></label>';
       });
       listEl.innerHTML = html;
-      if (countEl) countEl.innerText = projects.length + ' โครงการ';
+      if (countEl) countEl.setAttribute('data-shown', String(projects.length));
       window.updateBulkInspectorSelection();
     };
 
+    window.toggleInspectorPick = function(cb) {
+      var ids = String(cb.getAttribute('data-ids') || '');
+      if (cb.checked) window._inspSel[ids] = true; else delete window._inspSel[ids];
+      window.updateBulkInspectorSelection();
+    };
+
+    window.clearInspectorPicks = function() {
+      window._inspSel = {};
+      window.renderInspectorProjectList();
+    };
+
+    window.updateInspectorCount = function() {
+      var countEl = document.getElementById('inspMgmtCount');
+      if (!countEl) return;
+      var shown = document.querySelectorAll('#inspMgmtProjectList .bulk-insp-cb').length;
+      var picked = Object.keys(window._inspSel).length;
+      countEl.innerHTML = shown + ' โครงการ' + (picked
+        ? ' · <span class="text-indigo-600 dark:text-indigo-400">เลือกแล้ว ' + picked + '</span> <button type="button" onclick="window.clearInspectorPicks()" class="underline text-rose-500">ล้าง</button>'
+        : '');
+    };
+
     window.updateBulkInspectorSelection = function() {
+      window.updateInspectorCount();
       var allEl = document.getElementById('inspMgmtSelectAll');
       var boxes = document.querySelectorAll('#inspMgmtProjectList .bulk-insp-cb');
       if (!allEl) return;
@@ -3298,7 +3325,11 @@ document.addEventListener("DOMContentLoaded", function() {
     };
 
     window.toggleBulkInspectorSelectAll = function(checked) {
-      document.querySelectorAll('#inspMgmtProjectList .bulk-insp-cb:not([disabled])').forEach(function(cb) { cb.checked = checked; });
+      document.querySelectorAll('#inspMgmtProjectList .bulk-insp-cb:not([disabled])').forEach(function(cb) {
+        cb.checked = checked;
+        var ids = String(cb.getAttribute('data-ids') || '');
+        if (checked) window._inspSel[ids] = true; else delete window._inspSel[ids];
+      });
       window.updateBulkInspectorSelection();
     };
 
@@ -3323,15 +3354,15 @@ document.addEventListener("DOMContentLoaded", function() {
         Swal.fire('แจ้งเตือน', 'กรุณาระบุชื่อผู้ตรวจ', 'warning');
         return;
       }
-      var selected = document.querySelectorAll('#inspMgmtProjectList .bulk-insp-cb:not([disabled]):checked');
+      var selected = Object.keys(window._inspSel); // รวมรายการที่ติ๊กไว้แต่ถูกคำค้นหาซ่อนอยู่
       if (!selected.length) {
         Swal.fire('แจ้งเตือน', 'กรุณาเลือกอย่างน้อย 1 โครงการ', 'warning');
         return;
       }
       var idSet = {};
       var blocked = 0;
-      selected.forEach(function(cb) {
-        String(cb.getAttribute('data-ids') || '').split(',').forEach(function(id) {
+      selected.forEach(function(ids) {
+        ids.split(',').forEach(function(id) {
           id = id.trim();
           if (!id) return;
           var proj = (allData.projects || []).find(function(p) { return String(p.ID) === id; });
@@ -3368,6 +3399,7 @@ document.addEventListener("DOMContentLoaded", function() {
             }
             window.showToast('กำหนดผู้ตรวจสำเร็จ ' + selected.length + ' โครงการ');
             if (nameEl) nameEl.value = '';
+            window._inspSel = {};
             var allEl = document.getElementById('inspMgmtSelectAll');
             if (allEl) allEl.checked = false;
             window.fetchData(function() { window.renderInspectorMgmt(dept); });
@@ -5463,6 +5495,51 @@ document.addEventListener("DOMContentLoaded", function() {
       return html;
     };
 
+    window.trackingNorm = function(v) { return String(v || '').toLowerCase().replace(/\s+/g, ''); };
+
+    // ค้นหาในปฏิทินแจ้งหน่วย: บริษัท ชื่อสถานที่ ชื่อย่อ ชื่อโครงการหลัก เฟส และเลขมิเตอร์ (ไม่สนช่องว่าง)
+    window.trackingMatches = function(p, q) {
+      if (!p) return false;
+      return [p.Company || p.company, p.ProjectName || p.projectName, p.ShortName, window.getMainProjectName(p), p.Phase || p.phase]
+        .concat(p.AllMeters || []).some(function(v) { return window.trackingNorm(v).indexOf(q) !== -1; });
+    };
+
+    // โครงการที่ตรงคำค้น แต่ไม่มีรายการในเดือนที่เปิดอยู่ — บอกเหตุผล และพาไปเดือนที่มีรอบได้
+    window.buildTrackingNotDueHtml = function(q, shownEvents, fD, y, m) {
+      var shown = {};
+      shownEvents.forEach(function(e) { shown[e.id] = true; });
+      var rows = window.getUniqueProjects({ ignoreContractFilter: true }).filter(function(p) {
+        return !shown[p.ID] && window.trackingMatches(p, q);
+      });
+      if (!rows.length) return '';
+      var html = rows.map(function(p) {
+        var startD = p.StartDate || p.startDate, sd = startD ? window.safeParseDate(startD) : null;
+        var cC = 0, tC = parseInt(p.DurationCycles || p.durationCycle || p.durationCycles || p.DurationCycle) ||
+          Math.round(parseFloat(p.DurationYears || p.durationYear || p.durationYears || p.DurationYear) * 12) || 0;
+        var reason = '', jump = null;
+        if (!sd || isNaN(sd.getTime())) reason = 'ยังไม่ได้ระบุวันเริ่มสัญญา';
+        else {
+          cC = window.calculateBillingCycle(startD, new Date(y, m, 1), p.MeterDetails) + window.getCycleOverrideOffset(p.ID, p.SubIDs);
+          if (!tC) reason = 'ยังไม่ได้ระบุอายุสัญญา';
+          else if (cC < 1) { reason = 'ยังไม่ถึงรอบแรก'; jump = 1 - cC; }
+          else if (cC > tC) { reason = 'ครบสัญญาแล้ว (' + tC + ' งวด)'; jump = tC - cC; }
+          else reason = 'ถูกซ่อนด้วยตัวกรองแผนก ผู้ตรวจ หรือประเภทสัญญา';
+        }
+        if (fD !== 'all' && !window.deptMatches(window.projectDeptId(p), fD)) { reason = 'อยู่แผนกอื่น (ตามตัวกรองแผนก)'; jump = null; }
+        var btn = '';
+        if (jump !== null) {
+          var t = new Date(y, m + jump, 1);
+          btn = '<button type="button" onclick="window.gotoTrackingMonth(' + t.getFullYear() + ',' + t.getMonth() + ')" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-lg bg-royal-50 dark:bg-royal-900/30 text-royal-600 dark:text-royal-300 border border-royal-100 dark:border-royal-700">ไป ' + thMonths[t.getMonth()] + ' ' + window.toBeYear(t.getFullYear()) + '</button>';
+        }
+        return '<div class="flex items-center justify-between gap-2 p-3 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">' +
+          '<div class="min-w-0"><p class="text-sm font-bold text-slate-700 dark:text-slate-200">' + window.esc((p.Company || p.company || '') + ' · ' + (p.ProjectName || p.projectName || '')) + ' <span class="font-semibold text-slate-500">(' + window.formatKwpCell(window.getProjectEffectiveKwp(p)) + ' kWp)</span></p>' +
+          '<p class="text-xs text-slate-400">' + window.esc(((p.Phase || p.phase) ? (p.Phase || p.phase) + ' · ' : '') + reason) + '</p></div>' + btn + '</div>';
+      }).join('');
+      return '<div class="mt-4 space-y-2"><p class="text-xs font-bold text-slate-500 dark:text-slate-400">ไม่มีรายการในเดือนนี้ (' + rows.length + ' โครงการ)</p>' + html + '</div>';
+    };
+
+    window.gotoTrackingMonth = function(y, m) { curDate = new Date(y, m, 1); selectedCalDay = null; window.renderCalendar(); };
+
     window.renderCalendar = function() { 
       if(!document.getElementById('calGrid')) return;
       var savedScroll = window._captureScrollPositions();
@@ -5548,11 +5625,14 @@ document.addEventListener("DOMContentLoaded", function() {
           if(uniqueInspectors.includes(currentVal)) inspSelect.value = currentVal;
       }
       
-      let dEv = selectedCalDay ? ev.filter(e => e.day === selectedCalDay) : ev;
-      let qTrack = document.getElementById('trackingSearch') ? document.getElementById('trackingSearch').value.toLowerCase() : '';
+      let qTrack = window.trackingNorm(document.getElementById('trackingSearch') ? document.getElementById('trackingSearch').value : '');
+      // กดวันที่ไม่มีรายการ หรือกำลังค้นหา = ดูจากรายการทั้งเดือน
+      let dayEv = selectedCalDay ? ev.filter(e => e.day === selectedCalDay) : [];
+      let dEv = (!qTrack && dayEv.length) ? dayEv : ev;
+      let dayNote = (!qTrack && selectedCalDay && !dayEv.length) ? '<div class="text-xs font-bold text-amber-600 dark:text-amber-400 mb-3">วันที่ ' + selectedCalDay + ' ไม่มีรายการ แสดงทั้งหมดของเดือนนี้ (พิมพ์ค้นหาได้ทุกโครงการ)</div>' : '';
       let selInsp = inspSelect ? inspSelect.value : 'all';
 
-      if(qTrack) dEv = dEv.filter(e => (e.c && e.c.toLowerCase().includes(qTrack)) || (e.pN && e.pN.toLowerCase().includes(qTrack))); 
+      if(qTrack) dEv = dEv.filter(e => window.trackingMatches(e.project, qTrack)); 
       if(selInsp !== 'all') dEv = dEv.filter(e => (e.insp ? String(e.insp).trim() : '') === selInsp);
 
       document.getElementById('totalEventsBadge').innerText = dEv.length; 
@@ -5564,7 +5644,7 @@ document.addEventListener("DOMContentLoaded", function() {
       companyKeys.forEach(function(cKey) {
         let co = companies[cKey];
         let compId = window._trackingDomId('track_comp', cKey);
-        let compExpanded = window.trackingExpandedState[compId] === true;
+        let compExpanded = !!qTrack || window.trackingExpandedState[compId] === true;
         let compBodyClass = compExpanded ? '' : 'hidden';
         let compChevronRot = compExpanded ? 'rotate-180' : '';
         let countLabel = co.directItems.length && !Object.keys(co.phases).length
@@ -5593,7 +5673,7 @@ document.addEventListener("DOMContentLoaded", function() {
 
           if (showPhaseHeaders) {
             let phaseId = window._trackingDomId('track_phase', cKey + '::' + phKey);
-            let phaseExpanded = window.trackingExpandedState[phaseId] === true;
+            let phaseExpanded = !!qTrack || window.trackingExpandedState[phaseId] === true;
             let phaseBodyClass = phaseExpanded ? '' : 'hidden';
             let phaseChevronRot = phaseExpanded ? 'rotate-180' : '';
             let safePhaseStr = phKey ? String(phKey).replace(/'/g, "\\'").replace(/"/g, '&quot;') : '';
@@ -5622,7 +5702,8 @@ document.addEventListener("DOMContentLoaded", function() {
         co.directItems.forEach(function(e) { lst += window.renderEventCard(e); });
         lst += '</div></div>';
       });
-      document.getElementById('eventList').innerHTML = lst || '<div class="text-center text-sm mt-10 text-slate-400 dark:text-slate-500"><i class="fa-regular fa-calendar-check text-5xl mb-4 block opacity-30"></i>ไม่มีรายการในเวลานี้</div>';
+      let notDue = qTrack ? window.buildTrackingNotDueHtml(qTrack, dEv, fD, y, m) : '';
+      document.getElementById('eventList').innerHTML = dayNote + (lst + notDue || '<div class="text-center text-sm mt-10 text-slate-400 dark:text-slate-500"><i class="fa-regular fa-calendar-check text-5xl mb-4 block opacity-30"></i>' + (qTrack ? 'ไม่พบโครงการที่ค้นหา' : 'ไม่มีรายการในเวลานี้') + '</div>');
       window._restoreScrollPositions(savedScroll);
     };
 
