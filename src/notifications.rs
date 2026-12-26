@@ -502,7 +502,11 @@ fn calculate_billing_cycle(start_date: &str, target_year: i32, target_month: i32
 }
 
 fn inspection_day_for_meter(m: &MeterDetail, last_day: i64) -> i64 {
-    let mut d = if m.rule_type == "first_day" { 1 } else { last_day - m.rule_value };
+    let mut d = match m.rule_type.as_str() {
+        "first_day" => 1,
+        "exact_day" => m.rule_value,
+        _ => last_day - m.rule_value,
+    };
     if d > last_day {
         d = last_day;
     }

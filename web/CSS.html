@@ -1203,4 +1203,63 @@
       box-shadow: 0 8px 18px rgba(79, 70, 229, 0.28);
     }
     .inc-auth-watermark-btn:hover { filter: brightness(1.05); }
-  </style>
+    /* สรุปโครงการย่อยภายใน (หน้าภาพรวมผู้บริหาร) */
+  .imp-modal{z-index:210}
+  .imp-panel{width:100%;max-width:860px;max-height:90vh;display:flex;flex-direction:column;padding:1.5rem;color:#334155;font-size:.875rem}
+  .imp-panel.imp-narrow{max-width:620px}
+  .imp-panel h2{font-size:1.25rem;font-weight:700}
+  .imp-sub{color:#64748b;font-size:.8rem;margin:.25rem 0 .75rem}
+  .imp-summary{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;margin-bottom:.5rem}
+  .imp-warn{color:#b45309}.imp-new{color:#047857}
+  .imp-tools{display:flex;gap:.5rem;margin-bottom:.5rem}
+  .imp-tools button,.imp-foot button{padding:.5rem .9rem;border:1px solid rgba(148,163,184,.5);border-radius:10px;font-weight:600}
+  .imp-foot{display:flex;justify-content:flex-end;gap:.5rem;padding-top:1rem}
+  .imp-foot button:disabled{opacity:.5;cursor:not-allowed}
+  .imp-scroll{overflow-y:auto;flex:1;min-height:0}
+  .imp-item{border:1px solid rgba(148,163,184,.4);border-radius:12px;padding:.75rem;margin-bottom:.6rem}
+  .imp-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:.5rem}
+  .imp-item small{display:block;color:#64748b;font-size:.75rem}
+  .imp-item small.imp-note{color:#b45309}
+  .imp-act,#expSearch{border:1px solid rgba(148,163,184,.6);border-radius:10px;padding:.45rem .6rem;background:#fff;color:#334155}
+  #expSearch{width:100%;margin-bottom:.6rem}
+  .imp-item table{width:100%;margin-top:.5rem;font-size:.8rem;table-layout:fixed}
+  .imp-item th{text-align:left;color:#64748b;font-weight:600;padding:.25rem}
+  .imp-item th:first-child{width:28px}
+  .imp-item td{padding:.3rem .25rem;border-top:1px solid rgba(148,163,184,.25);vertical-align:top;overflow-wrap:anywhere}
+  .imp-old{color:#64748b}.imp-val{font-weight:600}
+  .imp-off table{opacity:.4}
+  .imp-names{color:#64748b;font-size:.8rem;margin-top:.35rem}
+  .exp-sec{border:1px solid rgba(148,163,184,.4);border-radius:12px;margin-bottom:.5rem;padding:.6rem .75rem}
+  .exp-sec summary{cursor:pointer}
+  .exp-sec small{color:#64748b}
+  .exp-row{display:block;padding:.35rem 0 .35rem 1.5rem;cursor:pointer}
+  .exp-row[hidden],.exp-sec[hidden]{display:none}
+  .dark .imp-panel{color:#e2e8f0}
+  .dark .imp-act,.dark #expSearch{background:#334155;color:#f1f5f9}
+  .dark .imp-sub,.dark .imp-old,.dark .imp-item small,.dark .imp-item th,.dark .imp-names,.dark .exp-sec small{color:#94a3b8}
+  .dark .imp-warn,.dark .imp-item small.imp-note{color:#fbbf24}.dark .imp-new{color:#34d399}
+  #dashStructure .ds-head h3{font-size:1.125rem;font-weight:700;color:#334155}
+  #dashStructure .ds-head p,#dashStructure .ds-empty{font-size:.75rem;color:#64748b;margin:.25rem 0 .75rem}
+  #dashStructure .ds-project{border:1px solid rgba(148,163,184,.35);border-radius:14px;margin-bottom:.5rem;overflow:hidden}
+  #dashStructure summary{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:space-between;align-items:center;padding:.75rem 1rem;cursor:pointer}
+  #dashStructure .ds-title{font-weight:700;color:#334155}
+  #dashStructure .ds-title small{font-weight:600;color:#94a3b8;margin-left:.35rem}
+  #dashStructure .ds-chips{display:flex;flex-wrap:wrap;gap:.35rem}
+  #dashStructure .ds-chips span,#dashStructure .ds-badge{font-size:.72rem;font-weight:700;border-radius:999px;padding:.15rem .6rem;background:rgba(148,163,184,.18);color:#475569;white-space:nowrap}
+  #dashStructure .ds-scroll{overflow-x:auto;border-top:1px solid rgba(148,163,184,.25)}
+  #dashStructure table{width:100%;font-size:.8rem;border-collapse:collapse;color:#334155}
+  #dashStructure th{font-size:.68rem;color:#64748b;text-align:center;padding:.4rem .6rem}
+  #dashStructure td{text-align:center;padding:.45rem .6rem;border-top:1px solid rgba(148,163,184,.18);font-weight:600}
+  #dashStructure .ds-name{text-align:left;min-width:12rem}
+  #dashStructure tbody tr{cursor:pointer}
+  #dashStructure tbody tr:hover{background:rgba(148,163,184,.12)}
+  #dashStructure .ds-zero{color:#94a3b8}
+  #dashStructure .ds-num{font-weight:900;font-size:.95rem;background:none}
+  #dashStructure .ds-num.ds-due{color:#d97706}
+  #dashStructure .ds-num.ds-over{color:#e11d48}
+  #dashStructure .ds-chips span.ds-due,#dashStructure .ds-badge.ds-due{background:rgba(245,158,11,.18);color:#b45309}
+  #dashStructure .ds-chips span.ds-over,#dashStructure .ds-badge.ds-over{background:rgba(244,63,94,.16);color:#be123c}
+  #dashStructure .ds-badge.ds-ok{background:rgba(16,185,129,.16);color:#047857}
+  .dark #dashStructure .ds-head h3,.dark #dashStructure .ds-title,.dark #dashStructure table{color:#e2e8f0}
+  .dark #dashStructure .ds-chips span:not(.ds-due):not(.ds-over){color:#cbd5e1}
+</style>

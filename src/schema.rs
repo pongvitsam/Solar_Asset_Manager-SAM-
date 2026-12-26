@@ -377,6 +377,8 @@ pub fn migrate_schema(conn: &Connection) -> R<()> {
     add_column(conn, "ALTER TABLE maintenance ADD COLUMN site_actual_date_start TEXT DEFAULT ''")?;
     // กลุ่มดูแลของสาขา (ว่าง = จัดตามเขตการไฟฟ้า) และชื่อผู้ดูแลต่อ เฟส + กลุ่ม
     add_column(conn, "ALTER TABLE projects ADD COLUMN care_group TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE projects ADD COLUMN account_no TEXT DEFAULT ''")?;
+    add_column(conn, "ALTER TABLE projects ADD COLUMN address TEXT DEFAULT ''")?;
     conn.execute_batch("CREATE TABLE IF NOT EXISTS care_owners (phase TEXT NOT NULL, care_group TEXT NOT NULL, owner TEXT NOT NULL DEFAULT '', PRIMARY KEY (phase, care_group)); CREATE TABLE IF NOT EXISTS care_modes (phase TEXT PRIMARY KEY, mode TEXT NOT NULL)")?;
     let _ = conn.execute("UPDATE license_types SET active=0 WHERE id='LT-OTHER' OR is_other=1", []);
     for (t, c) in [("project_file_meta", "disk_rel_dir TEXT DEFAULT ''"), ("project_custom_folders", "disk_rel_dir TEXT DEFAULT ''")] {

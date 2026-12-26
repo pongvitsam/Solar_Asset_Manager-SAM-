@@ -22,7 +22,7 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
         "saveProject" => (|| {
             let data = arg_map(args, 0);
             let conn = ctx.db()?;
-            save_project_bulk(ctx, &conn, vec![data])
+            save_project_bulk(ctx, &conn, split_by_meter(data))
         })(),
         "saveProjectBulk" => (|| {
             let projects: Vec<JMap> = match args.first() {
@@ -41,6 +41,14 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
         "updateFullProject" => (|| {
             let conn = ctx.db()?;
             update_full_project(ctx, &conn, &arg_str(args, 0), &arg_map(args, 1))
+        })(),
+        "applyImportUpdates" => (|| {
+            let updates: Vec<JMap> = match args.first() {
+                Some(Value::Array(a)) => a.iter().filter_map(|v| v.as_object().cloned()).collect(),
+                _ => vec![],
+            };
+            let conn = ctx.db()?;
+            apply_import_updates(ctx, &conn, &updates, &arg_str(args, 1))
         })(),
         "deleteProject" => (|| {
             let conn = ctx.db()?;
@@ -339,7 +347,7 @@ pub fn normalize_actual_date_key(val: &str) -> String {
 // ------------------------------------------------------------------ list*
 
 pub fn list_projects(conn: &Connection) -> R<Value> {
-    let mut st = conn.prepare("SELECT id,company,project_name,project_type,main_project_name,short_name,phase,department,COALESCE(department_id,''),start_date,kwp,COALESCE(actual_kwp,''),pea_region,duration_years,duration_cycles,maint_freq,lat,lng,meter_no,rule_type,rule_value,vendor_contract,vendor_files,owner_contract,owner_files,default_inspector,project_files,remarks,COALESCE(trial_period,0),COALESCE(care_group,'') FROM projects")?;
+    let mut st = conn.prepare("SELECT id,company,project_name,project_type,main_project_name,short_name,phase,department,COALESCE(department_id,''),start_date,kwp,COALESCE(actual_kwp,''),pea_region,duration_years,duration_cycles,maint_freq,lat,lng,meter_no,rule_type,rule_value,vendor_contract,vendor_files,owner_contract,owner_files,default_inspector,project_files,remarks,COALESCE(trial_period,0),COALESCE(care_group,''),COALESCE(account_no,''),COALESCE(address,'') FROM projects")?;
     let mut rows = st.query([])?;
     let mut out = vec![];
     while let Some(r) = rows.next()? {
@@ -356,6 +364,7 @@ pub fn list_projects(conn: &Connection) -> R<Value> {
             "MeterNo": v[18], "RuleType": v[19], "RuleValue": v[20], "VendorContract": v[21], "VendorFiles": v[22],
             "OwnerContract": v[23], "OwnerFiles": v[24], "DefaultInspector": v[25], "ProjectFiles": v[26],
             "Remarks": v[27], "TrialPeriod": trial, "trialPeriod": trial, "CareGroup": col_str(r, 29)?,
+            "AccountNo": col_str(r, 30)?, "Address": col_str(r, 31)?,
         }));
     }
     Ok(vec_or_null(out))
@@ -656,6 +665,18 @@ pub fn save_project_bulk(ctx: &Ctx, conn: &Connection, mut projects: Vec<JMap>) 
                 clamp_remarks(&s(&["Remarks", "remarks"])),
                 trial_period_int(&any_first(p, &["TrialPeriod", "trialPeriod"])),
             ])?;
+            // กลุ่มดูแลจากไฟล์นำเข้า (ว่าง = คงค่าเดิม)
+            let care: String = s(&["CareGroup", "careGroup"]).trim().chars().take(80).collect();
+            if !care.is_empty() {
+                tx.execute("UPDATE projects SET care_group=? WHERE id=?", params![care, id])?;
+            }
+            // เลขบัญชีผู้ใช้ไฟ / ที่อยู่ (ว่าง = คงค่าเดิม)
+            for (col, keys) in [("account_no", ["AccountNo", "accountNo"]), ("address", ["Address", "address"])] {
+                let v: String = s(&keys).trim().chars().take(500).collect();
+                if !v.is_empty() {
+                    tx.execute(&format!("UPDATE projects SET {col}=? WHERE id=?"), params![v, id])?;
+                }
+            }
             if dept_changed {
                 relocate.push((id, dept_id));
             }
@@ -678,6 +699,8 @@ const UPDATE_ALLOWED: &[(&str, &str)] = &[
     ("ProjectType", "project_type"),
     ("MainProjectName", "main_project_name"),
     ("ShortName", "short_name"),
+    ("AccountNo", "account_no"),
+    ("Address", "address"),
     ("Phase", "phase"),
     ("Department", "department"),
     ("StartDate", "start_date"),
@@ -784,6 +807,10 @@ pub fn update_full_project(ctx: &Ctx, conn: &Connection, sub_ids: &str, data: &J
         args.push(rusqlite::types::Value::Text(id.clone()));
     }
     tx.execute(&q, params_from_iter(args))?;
+    let kept = match data.get("MeterDetails") {
+        Some(Value::Array(m)) => apply_meters(&tx, &ids, m)?,
+        _ => vec![],
+    };
     tx.commit()?;
     let user_name = first_str(data, &["userName"]);
     for id in relocate_ids {
@@ -793,7 +820,177 @@ pub fn update_full_project(ctx: &Ctx, conn: &Connection, sub_ids: &str, data: &J
     }
     log_action(conn, "แก้ไขโครงการ", "แก้ไขข้อมูลโครงการแบบกลุ่ม", &user_name);
     log_audit_record(conn, &user_name, "PROJECT", &ids.join(","), "UPDATE", "updateFullProject");
-    Ok(ok_status())
+    Ok(json!({"status": "success", "keptMeters": kept}))
+}
+
+/// ฟอร์มเพิ่มรายแห่งส่งมิเตอร์มาเป็นรายการ แต่ฐานข้อมูลเก็บหนึ่งแถวต่อมิเตอร์
+fn split_by_meter(data: JMap) -> Vec<JMap> {
+    let meters = match data.get("MeterDetails") {
+        Some(Value::Array(m)) if !m.is_empty() && !data.contains_key("MeterNo") => m.clone(),
+        _ => return vec![data],
+    };
+    meters
+        .iter()
+        .filter_map(|m| m.as_object())
+        .map(|m| {
+            let mut d = data.clone();
+            for (to, from) in [("MeterNo", "meterNo"), ("RuleType", "ruleType"), ("RuleValue", "ruleValue")] {
+                d.insert(to.into(), m.get(from).cloned().unwrap_or(Value::Null));
+            }
+            d
+        })
+        .collect()
+}
+
+/// ปรับมิเตอร์ของโครงการ (หนึ่งแถวต่อมิเตอร์): เลขเดิมคงแถวเดิม เลขใหม่ใช้แถวที่เหลือหรือเพิ่มแถว
+/// แถวเดิมที่ไม่อยู่ในรายการจะไม่ถูกลบ เพราะมีประวัติผูกอยู่ — คืนเลขมิเตอร์เหล่านั้น
+fn apply_meters(conn: &Connection, ids: &[String], meters: &[Value]) -> R<Vec<String>> {
+    let wanted: Vec<(String, String, String)> = meters
+        .iter()
+        .filter_map(|m| m.as_object())
+        .map(|m| (first_str(m, &["meterNo"]).trim().to_string(), first_str(m, &["ruleType"]), first_str(m, &["ruleValue"])))
+        .collect();
+    if wanted.is_empty() {
+        return Ok(vec![]);
+    }
+    let mut free: Vec<(String, String)> = vec![];
+    for id in ids {
+        let no: Option<String> = conn.query_row("SELECT COALESCE(meter_no,'') FROM projects WHERE id=?", params![id], |r| col_str(r, 0)).optional()?;
+        if let Some(no) = no {
+            free.push((id.clone(), no.trim().to_string()));
+        }
+    }
+    let Some(template) = free.first().map(|f| f.0.clone()) else { return Ok(vec![]) };
+    let mut put: Vec<(String, &(String, String, String))> = vec![];
+    let mut rest = vec![];
+    for w in &wanted {
+        match free.iter().position(|f| f.1.eq_ignore_ascii_case(&w.0)) {
+            Some(i) => put.push((free.remove(i).0, w)),
+            None => rest.push(w),
+        }
+    }
+    for w in rest {
+        let id = if free.is_empty() { clone_project_row(conn, &template)? } else { free.remove(0).0 };
+        put.push((id, w));
+    }
+    for (id, w) in put {
+        conn.execute("UPDATE projects SET meter_no=?, rule_type=?, rule_value=? WHERE id=?", params![w.0, w.1, w.2, id])?;
+    }
+    Ok(free.into_iter().map(|f| f.1).filter(|m| !m.is_empty()).collect())
+}
+
+/// เพิ่มแถวโดยคัดลอกข้อมูลโครงการ (ไม่รวมไฟล์แนบ)
+fn clone_project_row(conn: &Connection, id: &str) -> R<String> {
+    let mut st = conn.prepare("SELECT name FROM pragma_table_info('projects')")?;
+    let cols: Vec<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let vals: Vec<String> = cols
+        .iter()
+        .map(|c| match c.as_str() {
+            "id" => "?1".to_string(),
+            c if c.ends_with("_files") => "'[]'".to_string(),
+            c => c.to_string(),
+        })
+        .collect();
+    let new = new_id("PRJ");
+    conn.execute(&format!("INSERT INTO projects({}) SELECT {} FROM projects WHERE id=?2", cols.join(","), vals.join(",")), params![new, id])?;
+    Ok(new)
+}
+
+/// อัปเดตโครงการเดิมจากไฟล์ Excel เฉพาะช่องที่ผู้ใช้เลือก — ทั้งไฟล์สำเร็จหรือไม่เปลี่ยนเลย
+/// updates: [{ids:[..], fields:{..คีย์ใน UPDATE_ALLOWED, DepartmentID, CareGroup}, meters:[..]}]
+pub fn apply_import_updates(ctx: &Ctx, conn: &Connection, updates: &[JMap], user_name: &str) -> Res {
+    use rusqlite::types::Value as SV;
+    let user = match require_mutating_user(ctx, conn, user_name)? {
+        Ok(u) => u,
+        Err(d) => return Ok(d),
+    };
+    if updates.is_empty() {
+        return Ok(denied("ไม่ได้เลือกโครงการที่จะอัปเดต"));
+    }
+    let tx = conn.unchecked_transaction()?;
+    let mut relocate: Vec<(String, String)> = vec![];
+    let mut audit: Vec<(String, String)> = vec![];
+    for u in updates {
+        let ids: Vec<String> = match u.get("ids") {
+            Some(Value::Array(a)) => a.iter().map(|v| to_string(v).trim().to_string()).filter(|v| !v.is_empty()).collect(),
+            _ => vec![],
+        };
+        for id in &ids {
+            if get_project_by_id(&tx, id)?.is_none() {
+                return Ok(denied("มีโครงการในไฟล์ที่ถูกลบไปแล้ว กรุณารีเฟรชหน้าแล้วนำเข้าใหม่"));
+            }
+        }
+        if ids.is_empty() {
+            return Ok(denied("ไม่ได้ระบุโครงการที่จะอัปเดต"));
+        }
+        if let Some(d) = deny_if_not_dept_editor(&tx, &user, &ids)? {
+            return Ok(d);
+        }
+        let empty = JMap::new();
+        let fields = u.get("fields").and_then(|v| v.as_object()).unwrap_or(&empty);
+        let mut sets: Vec<(&str, SV)> = vec![];
+        for (k, col) in UPDATE_ALLOWED {
+            let Some(v) = fields.get(*k) else { continue };
+            if *col == "department" || col.ends_with("_files") {
+                continue;
+            }
+            sets.push((
+                col,
+                match *col {
+                    "start_date" => {
+                        let d = normalize_project_start_date(&to_string(v));
+                        clear_cycle_overrides_on_start_date_change(&tx, &ids, &d)?;
+                        SV::Text(d)
+                    }
+                    "remarks" => SV::Text(clamp_remarks(&to_string(v))),
+                    "trial_period" => SV::Integer(trial_period_int(v)),
+                    _ => SV::Text(to_string(v).trim().chars().take(500).collect()),
+                },
+            ));
+        }
+        if let Some(v) = fields.get("CareGroup") {
+            sets.push(("care_group", SV::Text(to_string(v).trim().chars().take(80).collect())));
+        }
+        if let Some(v) = fields.get("DepartmentID") {
+            let dept = crate::departments::resolve_department_id(&tx, &to_string(v));
+            let name = crate::departments::department_name_by_id(&tx, &dept);
+            if name.is_empty() {
+                return Ok(denied("ไม่พบแผนกในระบบ"));
+            }
+            if !crate::departments::user_can_edit_project_dept(Some(&user), &dept) {
+                return Ok(denied("ไม่มีสิทธิ์ย้ายโครงการไปแผนกนี้"));
+            }
+            relocate.extend(ids.iter().map(|id| (id.clone(), dept.clone())));
+            sets.push(("department", SV::Text(name)));
+            sets.push(("department_id", SV::Text(dept)));
+        }
+        let mut changed: Vec<&str> = sets.iter().map(|s| s.0).collect();
+        if !sets.is_empty() {
+            let q = format!(
+                "UPDATE projects SET {} WHERE id IN ({})",
+                sets.iter().map(|s| format!("{}=?", s.0)).collect::<Vec<_>>().join(","),
+                vec!["?"; ids.len()].join(",")
+            );
+            let args: Vec<SV> = sets.iter().map(|s| s.1.clone()).chain(ids.iter().map(|i| SV::Text(i.clone()))).collect();
+            tx.execute(&q, params_from_iter(args))?;
+        }
+        if let Some(Value::Array(m)) = u.get("meters") {
+            apply_meters(&tx, &ids, m)?;
+            changed.push("meters");
+        }
+        audit.push((ids.join(","), format!("excelImport: {}", changed.join(","))));
+    }
+    tx.commit()?;
+    for (id, dept) in relocate {
+        if let Err(e) = crate::files::on_project_department_changed(conn, &id, &dept, user_name) {
+            log::warn!("relocate project dept {}: {}", id, e);
+        }
+    }
+    log_action(conn, "แก้ไขโครงการ", &format!("อัปเดต {} โครงการจากไฟล์ Excel", updates.len()), user_name);
+    for (ids, detail) in audit {
+        log_audit_record(conn, user_name, "PROJECT", &ids, "UPDATE", &detail);
+    }
+    Ok(json!({"status": "success", "count": updates.len()}))
 }
 
 pub fn update_bulk_status(ctx: &Ctx, conn: &Connection, updates: &[JMap], user_name: &str) -> Res {

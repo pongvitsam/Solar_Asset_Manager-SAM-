@@ -170,6 +170,8 @@
           </div>
         </div>
 
+        <div id="dashStructure" class="glass-panel p-4 md:p-6 rounded-3xl shadow-lg"></div>
+
         <div class="space-y-3">
           <h3 class="text-lg font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2"><i class="fa-solid fa-id-card text-violet-500"></i> สรุปการต่อใบอนุญาต</h3>
           <p class="text-xs text-slate-500 dark:text-slate-400 -mt-1">นับเป็นกลุ่มโครงการ (เฟสรวมเป็น 1) · ใกล้หมดอายุตามวันแจ้งเตือนที่ตั้งไว้ต่อประเภทใบอนุญาต</p>
@@ -1321,7 +1323,11 @@
         <button type="button" onclick="window.closeModal('systemStatusModal')" class="text-slate-400 hover:text-rose-500 text-2xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
       <div class="overflow-y-auto flex-1 text-sm"><div id="systemStatusBody" class="space-y-3"></div>
-        <div id="updatePanel" class="upd-panel mt-5"></div></div>
+        <div id="updatePanel" class="upd-panel mt-5"></div>
+        <div class="mt-5 pt-4 border-t border-slate-100 dark:border-slate-700 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-slate-500">หยุดเซิร์ฟเวอร์ชั่วคราวเพื่อคัดลอกข้อมูล แล้วเปิดใหม่ที่เครื่องเซิร์ฟเวอร์</p>
+          <button type="button" id="btnStopServer" onclick="window.stopServer()" class="px-4 py-2 rounded-xl text-sm font-bold text-white bg-rose-600 hover:bg-rose-700"><i class="fa-solid fa-power-off mr-1.5"></i>หยุดเซิร์ฟเวอร์</button>
+        </div></div>
     </div>
   </div>
 
@@ -1853,6 +1859,9 @@
             </div>
             <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">จำนวนงวดทั้งหมด</label><input type="number" step="1" id="durCycle" required class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold text-center bg-slate-100 dark:bg-slate-900" oninput="window.calcDuration('add', 'cycle')"></div>
           </div>
+          <div id="shortNameGroupAdd" class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ชื่อโครงการย่อ (สั้นๆ ไว้แสดง)</label><input type="text" id="pShortName" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
+          <div id="accountGroupAdd" class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เลขบัญชีผู้ใช้ไฟ</label><input type="text" id="pAccountNo" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
+          <div id="addressGroupAdd" class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ที่อยู่</label><input type="text" id="pAddress" maxlength="500" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
           <div id="mainLocationGroupAdd" class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">พิกัดสถานที่ (Lat, Lng)</label><input type="text" id="pLocation" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" placeholder="เช่น 13.7563, 100.5018"></div>
           <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner mt-2">
             <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เลขที่สัญญา PEA-Vendor</label><input type="text" id="vendorContract" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
@@ -1950,6 +1959,9 @@
             </div>
             <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">จำนวนงวด</label><input type="number" step="1" id="eDurCycle" required class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500 font-bold text-center bg-slate-100 dark:bg-slate-900" oninput="window.calcDuration('edit', 'cycle')"></div>
           </div>
+          <div class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ชื่อโครงการย่อ (สั้นๆ ไว้แสดง)</label><input type="text" id="eShortName" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
+          <div class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เลขบัญชีผู้ใช้ไฟ</label><input type="text" id="eAccountNo" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
+          <div class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">ที่อยู่</label><input type="text" id="eAddress" maxlength="500" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
           <div id="mainLocationGroupEdit" class="md:col-span-2"><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">พิกัดสถานที่ (Lat, Lng)</label><input type="text" id="eLocation" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
           <div class="md:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-5 bg-slate-50 dark:bg-slate-800/50 p-5 rounded-2xl border border-slate-200 dark:border-slate-700 shadow-inner mt-2">
             <div><label class="font-bold block mb-1.5 text-xs uppercase tracking-wide">เลขที่สัญญา PEA-Vendor</label><input type="text" id="eVendorContract" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"></div>
@@ -2027,10 +2039,13 @@
         <div class="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl p-4 text-center shadow-inner">
           <p class="text-sm font-bold text-blue-800 dark:text-blue-300 mb-2">1. โหลดแบบฟอร์ม (Template)</p>
           <button type="button" onclick="window.downloadBulkTemplate()" class="auth-required hidden bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-slate-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm hover:bg-blue-100 transition"><i class="fa-solid fa-download mr-1"></i> โหลดไฟล์ Template.xlsx</button>
+          <p class="text-[11px] text-slate-500 mt-3 mb-2">หรือดาวน์โหลดโครงการที่มีอยู่ไปแก้ไข (โครงการเดี่ยวและทั่วประเทศ)</p>
+          <button type="button" onclick="window.showExportPicker()" class="auth-required hidden bg-white dark:bg-slate-700 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-slate-600 px-4 py-2 rounded-lg text-xs font-bold shadow-sm hover:bg-blue-100 transition"><i class="fa-solid fa-list-check mr-1"></i> เลือกโครงการไปแก้ไข</button>
         </div>
 
         <div class="bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 rounded-xl p-4 text-center shadow-inner">
-          <p class="text-sm font-bold text-slate-700 dark:text-slate-300 mb-2">2. อัปโหลดไฟล์ที่กรอกข้อมูลแล้ว</p>
+          <p class="text-sm font-bold text-slate-700 dark:text-slate-300 mb-1">2. อัปโหลดไฟล์ที่กรอกหรือแก้ไขแล้ว</p>
+          <p class="text-[11px] text-slate-500 mb-3">ถ้ามีโครงการซ้ำ ระบบจะแสดงข้อมูลที่ไม่ตรงให้เลือกก่อนบันทึก</p>
           <input type="file" id="bulkExcelFile" accept=".xlsx, .xls" class="block w-full text-sm text-slate-500 dark:text-slate-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-emerald-50 file:text-emerald-700 hover:file:bg-emerald-100 dark:file:bg-slate-700 dark:file:text-emerald-400 cursor-pointer border border-slate-200 dark:border-slate-600 rounded-full p-1 bg-white dark:bg-slate-800">
         </div>
 
@@ -2044,6 +2059,27 @@
       <button type="button" onclick="window.processBulkExcel()" class="w-full btn-primary py-3.5 rounded-2xl text-base font-bold shadow-xl mt-6"><i class="fa-solid fa-cloud-arrow-up mr-1"></i> ยืนยันนำเข้าข้อมูล</button>
     </div>
   </div>
+
+  <div id="importReviewModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-4 imp-modal">
+    <div class="glass-panel rounded-3xl shadow-2xl imp-panel" role="dialog" aria-labelledby="impTitle">
+      <h2 id="impTitle">ตรวจข้อมูลก่อนบันทึก</h2>
+      <p class="imp-sub">ติ๊กช่องที่ต้องการแทนด้วยค่าในไฟล์ ช่องที่ไม่ติ๊กจะคงค่าเดิม</p>
+      <div id="impSummary" class="imp-summary"></div>
+      <div class="imp-tools"><button type="button" onclick="window.impSetAll('update')">อัปเดตทั้งหมด</button><button type="button" onclick="window.impSetAll('skip')">ข้ามทั้งหมด</button></div>
+      <div id="impList" class="imp-scroll"></div>
+      <div class="imp-foot"><button type="button" onclick="window.closeModal('importReviewModal')">ยกเลิก</button><button type="button" id="impConfirm" class="btn-primary" onclick="window.impApply()"></button></div>
+    </div>
+  </div>
+
+  <div id="exportPickerModal" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-md flex justify-center items-center p-4 imp-modal">
+    <div class="glass-panel rounded-3xl shadow-2xl imp-panel imp-narrow" role="dialog" aria-labelledby="expTitle">
+      <h2 id="expTitle">เลือกโครงการไปแก้ไข</h2>
+      <p class="imp-sub">เลือกได้ทั้งกลุ่มหรือทีละแห่ง แก้ใน Excel แล้วอัปโหลดไฟล์เดิมกลับเข้ามา</p>
+      <input type="search" id="expSearch" oninput="window.expFilter()" placeholder="ค้นหาชื่อ บริษัท เฟส มิเตอร์ หรือเลขบัญชี" aria-label="ค้นหาโครงการ">
+      <div id="expList" class="imp-scroll"></div>
+      <div class="imp-foot"><button type="button" onclick="window.closeModal('exportPickerModal')">ยกเลิก</button><button type="button" id="expDownload" class="btn-primary" onclick="window.downloadSelectedProjects()"></button></div>
+    </div>
+  </div>
     <div id="pdf-container" style="display:none; position:absolute; top:-9999px; left:-9999px; width:210mm; background:white; padding:20mm;">
     <div id="pdf-content" style="font-family: 'Prompt', sans-serif; color: #333;">
       <style>

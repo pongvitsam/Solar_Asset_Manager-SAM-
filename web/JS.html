@@ -4542,6 +4542,123 @@ document.addEventListener("DOMContentLoaded", function() {
       };
     };
 
+    // สถานะ O&M ของกลุ่มโครงการ ณ เดือนที่เลือก: overdue = ล่าช้า, due2m = ถึงกำหนดภายใน 2 เดือน, normal
+    window.dashOmState = function(g, selYear, selMonth) {
+        let p0 = g.projects[0];
+        const fRawStr = String(window.getSafeVal(p0.MaintFreq || p0.maintFreq)).trim().toLowerCase();
+        const isFlex = fRawStr === '2 ครั้ง/ปี' || fRawStr === 'flex' || fRawStr === 'แบบยืดหยุ่น' || fRawStr === '6' || fRawStr === '6 เดือนครั้ง (2 ครั้ง/ปี)';
+        const f = isFlex ? 6 : (parseInt(fRawStr) || 6);
+
+        let startD = p0.StartDate || p0.startDate;
+        let durationCyclesStr = p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle;
+        let durationYearsStr = p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear;
+        const tV = Math.floor((parseInt(durationCyclesStr) || Math.round(parseFloat(durationYearsStr)*12) || 0) / f);
+
+        let targetIds = g.projects.map(p => String(p.ID));
+        let relMaint = (allData.maintenance||[]).filter(m => {
+          let mPID = String(m.ProjectID || '').trim();
+          let pID = String(p0.ID).trim();
+          return mPID === pID || mPID === g.key || mPID === ('INDIV::'+pID) || targetIds.includes(mPID);
+        });
+
+        let maxV = 0;
+        let latestMaintDate = null;
+
+        relMaint.forEach(m => {
+          let mDate = window.safeParseDate(m.ScheduledDate || m.ActualDate);
+          if(!mDate) return;
+          if(mDate.getFullYear() < selYear || (mDate.getFullYear() === selYear && mDate.getMonth() <= selMonth)) {
+            let v = parseInt(m.VisitNo);
+            if (!isNaN(v) && v > maxV) { maxV = v; latestMaintDate = m.ScheduledDate || m.ActualDate; }
+          }
+        });
+
+        let nV = maxV + 1;
+        let nextDate = new Date();
+        let diffM = 0;
+
+        if (startD) {
+          let safeStart = window.safeParseDate(startD);
+          if (latestMaintDate && maxV > 0) {
+            let baseDate = window.safeParseDate(latestMaintDate);
+            if (baseDate && !isNaN(baseDate.getTime())) {
+              nextDate = new Date(baseDate);
+              nextDate.setMonth(nextDate.getMonth() + f);
+            } else if (safeStart) {
+              nextDate = new Date(safeStart); nextDate.setMonth(nextDate.getMonth() + (nV * f));
+            }
+          } else if (safeStart && !isNaN(safeStart.getTime())) {
+            nextDate = new Date(safeStart); nextDate.setMonth(nextDate.getMonth() + (nV * f));
+          }
+
+          if (safeStart && !isNaN(safeStart.getTime()) && !isNaN(nextDate.getTime())) {
+            diffM = (nextDate.getFullYear() - selYear) * 12 + (nextDate.getMonth() - selMonth);
+          }
+        }
+
+        var state = 'normal', done = nV > tV;
+        if (!done) {
+          if (diffM < 0) state = 'overdue';
+          else if (diffM <= 2) state = 'due2m';
+        }
+        return { state: state, done: done && tV > 0, next: (startD && !isNaN(nextDate.getTime())) ? nextDate : null };
+    };
+
+    // สรุปโครงสร้าง: โครงการ → เฟส/กลุ่ม → จำนวนสถานที่ / ต้องบำรุงรักษา / ล่าช้า
+    window.dsOpenState = window.dsOpenState || {};
+    window.renderDashStructure = function(groupedProjects) {
+      var box = document.getElementById('dashStructure');
+      if (!box) return;
+      var heads = {};
+      Object.values(groupedProjects).forEach(function(g) {
+        g.projects.forEach(function(p) {
+          var name = g.isPhase ? window.getMainProjectName(p) : window.getCompanyName(p);
+          var hk = (g.isPhase ? 'N::' : 'I::') + name;
+          var h = heads[hk] || (heads[hk] = { key: hk, name: name, isNw: g.isPhase, rows: {} });
+          var r = h.rows[g.key] || (h.rows[g.key] = {
+            label: g.isPhase ? g.name : String(p.ProjectName || p.projectName || g.name || 'ไม่ระบุชื่อ').trim(),
+            om: g.om, sites: []
+          });
+          r.sites.push(String(p.ProjectName || p.projectName || 'ไม่ระบุสถานที่').trim());
+        });
+      });
+      var list = Object.values(heads).sort(function(a, b) {
+        return (b.isNw - a.isNw) || a.name.localeCompare(b.name, 'th');
+      });
+      window._dsRows = [];
+      var total = { groups: 0, sites: 0, due: 0, over: 0 };
+      var num = function(n, kind) { return n ? '<span class="ds-num ds-' + kind + '">' + n + '</span>' : '<span class="ds-zero">0</span>'; };
+      var html = list.map(function(h) {
+        var rows = Object.values(h.rows).sort(function(a, b) { return a.label.localeCompare(b.label, 'th', { numeric: true }); });
+        var sites = 0, due = 0, over = 0;
+        var body = rows.map(function(r) {
+          var n = r.sites.length, rd = r.om.state === 'due2m' ? n : 0, ro = r.om.state === 'overdue' ? n : 0;
+          sites += n; due += rd; over += ro;
+          var idx = window._dsRows.push({ title: h.name + (h.isNw ? ' · ' + r.label : ''), sites: r.sites }) - 1;
+          var badge = r.om.state === 'overdue' ? '<span class="ds-badge ds-over">ล่าช้า</span>'
+            : r.om.state === 'due2m' ? '<span class="ds-badge ds-due">ถึงกำหนดใน 2 เดือน</span>'
+            : '<span class="ds-badge ds-ok">' + (r.om.done ? 'ครบรอบสัญญา' : 'ปกติ') + '</span>';
+          var next = (r.om.next && !r.om.done) ? thMonths[r.om.next.getMonth()] + ' ' + window.toBeYear(r.om.next.getFullYear()) : '-';
+          return '<tr onclick="window.dsShowSites(' + idx + ')"><td class="ds-name">' + window.esc(r.label) + '</td><td>' + n + '</td><td>' + num(rd, 'due') + '</td><td>' + num(ro, 'over') + '</td><td>' + badge + '</td><td>' + next + '</td></tr>';
+        }).join('');
+        total.groups += rows.length; total.sites += sites; total.due += due; total.over += over;
+        var unit = h.isNw ? 'เฟส/กลุ่ม' : 'โครงการ';
+        var open = window.dsOpenState[h.key] !== undefined ? window.dsOpenState[h.key] : h.isNw;
+        return '<details class="ds-project"' + (open ? ' open' : '') + ' data-key="' + window.esc(h.key) + '" ontoggle="(window.dsOpenState = window.dsOpenState || {})[this.getAttribute(\'data-key\')] = this.open">' +
+          '<summary><span class="ds-title">' + window.esc(h.name) + ' <small>' + (h.isNw ? 'ทั่วประเทศ' : 'รายโครงการ') + '</small></span>' +
+          '<span class="ds-chips"><span>' + rows.length + ' ' + unit + '</span><span>' + sites + ' สถานที่</span>' +
+          '<span class="' + (due ? 'ds-due' : '') + '">ต้องบำรุงรักษา ' + due + '</span><span class="' + (over ? 'ds-over' : '') + '">ล่าช้า ' + over + '</span></span></summary>' +
+          '<div class="ds-scroll"><table><thead><tr><th class="ds-name">' + (h.isNw ? 'เฟส / กลุ่ม' : 'โครงการ') + '</th><th>สถานที่</th><th>ต้องบำรุงรักษา (แห่ง)</th><th>ล่าช้า (แห่ง)</th><th>สถานะ</th><th>รอบถัดไป</th></tr></thead><tbody>' + body + '</tbody></table></div></details>';
+      }).join('');
+      box.innerHTML = '<div class="ds-head"><h3><i class="fa-solid fa-sitemap"></i> โครงการย่อยภายใน</h3>' +
+        '<p>รวม ' + list.length + ' โครงการ · ' + total.groups + ' เฟส/กลุ่ม/โครงการย่อย · ' + total.sites + ' สถานที่ · ต้องบำรุงรักษา ' + total.due + ' แห่ง · ล่าช้า ' + total.over + ' แห่ง (คลิกแถวเพื่อดูรายชื่อสถานที่)</p></div>' +
+        (html || '<p class="ds-empty">ไม่มีข้อมูลโครงการ</p>');
+    };
+    window.dsShowSites = function(i) {
+      var r = (window._dsRows || [])[i];
+      if (r) window.showDashChartProjectList(r.title, r.sites.length + ' สถานที่', r.sites);
+    };
+
     window.renderDashboard = function() {
       const viewDash = document.getElementById('viewDashboard');
       if(!viewDash || viewDash.classList.contains('hidden')) return;
@@ -4657,68 +4774,13 @@ document.addEventListener("DOMContentLoaded", function() {
 
       // 2. วนลูปข้อมูล O&M (นับกลุ่มเฟสเป็น 1 โครงการ)
       Object.values(groupedProjects).forEach(g => {
-        let p0 = g.projects[0];
-        const fRawStr = String(window.getSafeVal(p0.MaintFreq || p0.maintFreq)).trim().toLowerCase();
-        const isFlex = fRawStr === '2 ครั้ง/ปี' || fRawStr === 'flex' || fRawStr === 'แบบยืดหยุ่น' || fRawStr === '6' || fRawStr === '6 เดือนครั้ง (2 ครั้ง/ปี)';
-        const f = isFlex ? 6 : (parseInt(fRawStr) || 6);
-
-        let startD = p0.StartDate || p0.startDate;
-        let durationCyclesStr = p0.DurationCycles || p0.durationCycle || p0.durationCycles || p0.DurationCycle;
-        let durationYearsStr = p0.DurationYears || p0.durationYear || p0.durationYears || p0.DurationYear;
-        const tV = Math.floor((parseInt(durationCyclesStr) || Math.round(parseFloat(durationYearsStr)*12) || 0) / f);
-
-        let targetIds = g.projects.map(p => String(p.ID));
-        let relMaint = (allData.maintenance||[]).filter(m => {
-          let mPID = String(m.ProjectID || '').trim();
-          let pID = String(p0.ID).trim();
-          return mPID === pID || mPID === g.key || mPID === ('INDIV::'+pID) || targetIds.includes(mPID);
-        });
-
-        let maxV = 0;
-        let latestMaintDate = null;
-
-        relMaint.forEach(m => {
-          let mDate = window.safeParseDate(m.ScheduledDate || m.ActualDate);
-          if(!mDate) return;
-          if(mDate.getFullYear() < selYear || (mDate.getFullYear() === selYear && mDate.getMonth() <= selMonth)) {
-            let v = parseInt(m.VisitNo);
-            if (!isNaN(v) && v > maxV) { maxV = v; latestMaintDate = m.ScheduledDate || m.ActualDate; }
-          }
-        });
-
-        let nV = maxV + 1;
-        let nextDate = new Date();
-        let diffM = 0;
-
-        if (startD) {
-          let safeStart = window.safeParseDate(startD);
-          if (latestMaintDate && maxV > 0) {
-            let baseDate = window.safeParseDate(latestMaintDate);
-            if (baseDate && !isNaN(baseDate.getTime())) {
-              nextDate = new Date(baseDate);
-              nextDate.setMonth(nextDate.getMonth() + f);
-            } else if (safeStart) {
-              nextDate = new Date(safeStart); nextDate.setMonth(nextDate.getMonth() + (nV * f));
-            }
-          } else if (safeStart && !isNaN(safeStart.getTime())) {
-            nextDate = new Date(safeStart); nextDate.setMonth(nextDate.getMonth() + (nV * f));
-          }
-
-          if (safeStart && !isNaN(safeStart.getTime()) && !isNaN(nextDate.getTime())) {
-            diffM = (nextDate.getFullYear() - selYear) * 12 + (nextDate.getMonth() - selMonth);
-          }
-        }
-
+        g.om = window.dashOmState(g, selYear, selMonth);
         var gLabel = window.getDashGroupLabel(g);
-        if (nV <= tV) {
-          if (diffM < 0) { countOverdue++; omNames.overdue.push(gLabel); } 
-          else if (diffM >= 0 && diffM <= 2) { countDue2M++; omNames.due2m.push(gLabel); } 
-          else { countNormal++; omNames.normal.push(gLabel); } 
-        } else {
-          countNormal++;
-          omNames.normal.push(gLabel);
-        }
+        if (g.om.state === 'overdue') { countOverdue++; omNames.overdue.push(gLabel); }
+        else if (g.om.state === 'due2m') { countDue2M++; omNames.due2m.push(gLabel); }
+        else { countNormal++; omNames.normal.push(gLabel); }
       });
+      window.renderDashStructure(groupedProjects);
 
       const dStatusNormalEl = document.getElementById('dStatusNormal');
       const dStatusDue2MEl = document.getElementById('dStatusDue2M');
@@ -5185,7 +5247,7 @@ document.addEventListener("DOMContentLoaded", function() {
     window.getInspectionDayForMeter = function(md, year, month, lastDayOfMonth) {
       let lD = lastDayOfMonth != null ? lastDayOfMonth : new Date(year, month + 1, 0).getDate();
       let rV = parseInt(md.ruleValue) || 0;
-      let d = md.ruleType === 'first_day' ? 1 : lD - rV;
+      let d = md.ruleType === 'first_day' ? 1 : (md.ruleType === 'exact_day' ? rV : lD - rV);
       if (d > lD) d = lD;
       if (d < 1) d = 1;
       return d;
@@ -5566,7 +5628,7 @@ document.addEventListener("DOMContentLoaded", function() {
         if(cC >= 1 && cC <= tC && p.MeterDetails){ 
           let dayGroups = {};
           p.MeterDetails.forEach((md, idx) => {
-            let rV = parseInt(md.ruleValue) || 0, d = md.ruleType === 'first_day' ? 1 : lD - rV; if (d > lD) d = lD; if (d < 1) d = 1;
+            let rV = parseInt(md.ruleValue) || 0, d = window.getInspectionDayForMeter(md, y, m, lD); if (d > lD) d = lD; if (d < 1) d = 1;
             let subId = p.SubIDs[idx] || p.ID; if(!dayGroups[d]) dayGroups[d] = { meters: [], subIds: [] }; dayGroups[d].meters.push(md.meterNo); dayGroups[d].subIds.push(subId);
           });
           for(let d in dayGroups) {

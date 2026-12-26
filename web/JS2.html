@@ -1932,6 +1932,9 @@ window.calcDuration = function(m, s) {
       document.getElementById('eOwnerContract').value = window.getSafeVal(p.OwnerContract || p.ownerContract); 
       document.getElementById('eInspector').value = window.getSafeVal(p.DefaultInspector || p.inspector || p.defaultInspector); 
       document.getElementById('eRemarks').value = window.getSafeVal(p.Remarks || p.remarks);
+      document.getElementById('eShortName').value = window.getSafeVal(p.ShortName || p.shortName);
+      document.getElementById('eAccountNo').value = window.getSafeVal(p.AccountNo);
+      document.getElementById('eAddress').value = window.getSafeVal(p.Address);
       
       let fRawStr = String(window.getSafeVal(p.MaintFreq || p.maintFreq)).trim().toLowerCase();
       let eFreqModeEl = document.getElementById('eFreqMode');
@@ -1971,12 +1974,12 @@ window.calcDuration = function(m, s) {
 
     window.addMeterRow = function() { 
       const div = document.createElement('div'); div.className = "flex gap-3 mb-3 items-center bg-white dark:bg-slate-800 p-3 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm"; 
-      div.innerHTML = '<input type="text" placeholder="รหัสอุปกรณ์" class="m-no w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"><select class="m-type border border-slate-200 dark:border-slate-600 text-sm p-2 rounded-lg dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" onchange="window.toggleMeterVal(this)"><option value="first_day">วันที่ 1</option><option value="end_minus_x">สิ้นเดือนหักลบ(วัน)</option></select><input type="number" value="0" class="m-val w-20 border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm text-center bg-slate-100 dark:bg-slate-900 text-slate-400 font-bold outline-none" readonly><button type="button" onclick="this.parentElement.remove()" class="text-rose-500 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-xmark"></i></button>'; document.getElementById('metersContainer').appendChild(div); 
+      div.innerHTML = '<input type="text" placeholder="รหัสอุปกรณ์" class="m-no w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"><select class="m-type border border-slate-200 dark:border-slate-600 text-sm p-2 rounded-lg dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" onchange="window.toggleMeterVal(this)"><option value="first_day">วันที่ 1</option><option value="end_minus_x">สิ้นเดือนหักลบ(วัน)</option><option value="exact_day">ระบุวันที่</option></select><input type="number" value="0" class="m-val w-20 border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm text-center bg-slate-100 dark:bg-slate-900 text-slate-400 font-bold outline-none" readonly><button type="button" onclick="this.parentElement.remove()" class="text-rose-500 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-xmark"></i></button>'; document.getElementById('metersContainer').appendChild(div); 
     }; 
     window.addEditMeterRow = function(m) { 
       if(!m) m = {meterNo: '', ruleType: 'first_day', ruleValue: 0}; let isF = m.ruleType === 'first_day'; 
       const div = document.createElement('div'); div.className = "flex gap-3 mb-3 items-center bg-white dark:bg-slate-800 p-3 border border-slate-200 dark:border-slate-700 rounded-xl shadow-sm"; 
-      div.innerHTML = `<input type="text" value="${window.esc(m.meterNo)}" class="e-m-no w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"><select class="e-m-type border border-slate-200 dark:border-slate-600 text-sm p-2 rounded-lg dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" onchange="window.toggleMeterVal(this)"><option value="first_day" ${isF ? 'selected' : ''}>วันที่ 1</option><option value="end_minus_x" ${!isF ? 'selected' : ''}>สิ้นเดือนหักลบ(วัน)</option></select><input type="number" value="${m.ruleValue || 0}" class="e-m-val w-20 border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm text-center font-bold outline-none ${isF ? 'bg-slate-100 dark:bg-slate-900 text-slate-400' : 'dark:bg-slate-700 dark:text-white'}" ${isF ? 'readonly' : ''}><button type="button" onclick="this.parentElement.remove()" class="text-rose-500 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-xmark"></i></button>`; document.getElementById('eMetersContainer').appendChild(div); 
+      div.innerHTML = `<input type="text" value="${window.esc(m.meterNo)}" class="e-m-no w-full border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500"><select class="e-m-type border border-slate-200 dark:border-slate-600 text-sm p-2 rounded-lg dark:bg-slate-700 dark:text-white outline-none focus:border-royal-500" onchange="window.toggleMeterVal(this)"><option value="first_day" ${isF ? 'selected' : ''}>วันที่ 1</option><option value="end_minus_x" ${m.ruleType === 'end_minus_x' ? 'selected' : ''}>สิ้นเดือนหักลบ(วัน)</option><option value="exact_day" ${m.ruleType === 'exact_day' ? 'selected' : ''}>ระบุวันที่</option></select><input type="number" value="${m.ruleValue || 0}" class="e-m-val w-20 border border-slate-200 dark:border-slate-600 p-2 rounded-lg text-sm text-center font-bold outline-none ${isF ? 'bg-slate-100 dark:bg-slate-900 text-slate-400' : 'dark:bg-slate-700 dark:text-white'}" ${isF ? 'readonly' : ''}><button type="button" onclick="this.parentElement.remove()" class="text-rose-500 w-10 h-10 flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700"><i class="fa-solid fa-xmark"></i></button>`; document.getElementById('eMetersContainer').appendChild(div); 
     };
     // 1. ฟังก์ชันสลับหน้าจอระหว่าง Single กับ Nationwide
     window.toggleProjectType = function(mode) {
@@ -1997,6 +2000,12 @@ window.calcDuration = function(m, s) {
     if (!typeSel) return;
 
     let selValue = typeSel.value;
+
+    // ช่องรายแห่งของฟอร์มเพิ่ม: แบบทั่วประเทศกรอกในการ์ดของแต่ละสถานที่แทน
+    if (mode === 'add') ['shortNameGroupAdd', 'accountGroupAdd', 'addressGroupAdd'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', selValue !== 'single');
+    });
 
     if (selValue === 'single') {
         if (phaseInput) {
@@ -2187,9 +2196,19 @@ window.addSiteRow = function(containerId, data = null) {
     const siteId = 'site_' + Math.random().toString(36).substr(2, 9);
     const meterContainerId = 'meters_' + siteId;
     
-    let sName = data ? (data['ชื่อสาขา'] || '') : '';
-    let sKwp = data ? (data['kWp'] || data['ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ'] || '') : '';
-    let sKwpActual = data ? (data['kWpActual'] || data['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || '') : '';
+    let sName = data ? (data['ชื่อโครงการเต็ม (สาขา/สถานที่)'] || data['ชื่อสาขา'] || '') : '';
+    const eShort = window.esc(data ? String(data['ชื่อโครงการย่อ'] || '').trim() : '');
+    const eAccount = window.esc(data ? String(data['เลขบัญชีผู้ใช้ไฟ'] || '').trim() : '');
+    const eAddress = window.esc(data ? String(data['ที่อยู่'] || '').trim() : '');
+    let sKwp = data ? (data['kWp ตามเสนอ'] || data['kWp'] || data['ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ'] || '') : '';
+    let sKwpActual = data ? (data['kWp ติดตั้งจริง'] || data['kWpActual'] || data['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || '') : '';
+    sKwp = String(sKwp).replace(/,/g, '').trim();
+    sKwpActual = String(sKwpActual).replace(/,/g, '').trim();
+    const ePhaseVal = window.esc(data ? String(data['เฟส'] || '').trim() : '');
+    const eGroupVal = window.esc(data ? String(data['กลุ่มดูแล'] || '').trim() : '');
+    const eDeptVal = window.esc(data ? String(data._dept || data['ชื่อแผนก'] || data['แผนก'] || '').trim() : '');
+    const eRemarkVal = window.esc(data ? String(data['หมายเหตุ'] || '').trim() : '');
+    const trialOn = data ? window.isYesText(data['ระยะทดลอง (ใช่/ไม่)']) : false;
     let sRegion = data ? (data['พื้นที่'] || '') : '';
     
     let rawDate = '';
@@ -2201,7 +2220,7 @@ window.addSiteRow = function(containerId, data = null) {
             }
         }
     }
-    let sDate = rawDate ? window.formatForDateInput(rawDate) : '';
+    let sDate = data && data._date !== undefined ? (data._date || '') : (rawDate ? window.formatForDateInput(rawDate) : '');
     let sInsp = data ? (data['ผู้ตรวจ'] || '') : '';
     
     let sLocation = '';
@@ -2239,6 +2258,16 @@ window.addSiteRow = function(containerId, data = null) {
             <div class="md:col-span-12"><label class="text-[10px] text-blue-500 font-bold uppercase mb-1.5 block">ชื่อผู้ตรวจ (เฉพาะสาขานี้)</label><input type="text" class="s-inspector w-full border border-blue-300 dark:border-blue-600 bg-blue-50/30 dark:bg-blue-900/10 p-2.5 rounded-xl text-sm outline-none focus:border-blue-500 dark:text-white transition" value="${eInsp}" placeholder="เว้นว่างไว้หากใช้ผู้ตรวจหลักระบบจะดึงไปอัตโนมัติ"></div>
         </div>
         
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-5 mb-5">
+            <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ชื่อโครงการย่อ (ไว้แสดง)</label><input type="text" class="s-short w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eShort}"></div>
+            <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">เลขบัญชีผู้ใช้ไฟ</label><input type="text" class="s-account w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eAccount}"></div>
+            <div class="md:col-span-12"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">ที่อยู่</label><input type="text" maxlength="500" class="s-address w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eAddress}"></div>
+            <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">กลุ่มดูแล (ตั้งชื่อเองได้)</label><input type="text" class="s-group w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eGroupVal}" placeholder="เว้นว่าง = จัดตามเขต"></div>
+            <div class="md:col-span-6"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">เฟส (ถ้าต่างจากด้านบน)</label><input type="text" class="s-phase w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${ePhaseVal}"></div>
+            <div class="md:col-span-3"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">แผนก (ถ้าต่างจากด้านบน)</label><input type="text" class="s-dept w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eDeptVal}"></div>
+            <div class="md:col-span-9"><label class="text-[10px] text-slate-500 font-bold uppercase mb-1.5 block">หมายเหตุ (เฉพาะสาขานี้)</label><input type="text" maxlength="2000" class="s-remarks w-full border border-slate-300 dark:border-slate-600 p-2.5 rounded-xl text-sm outline-none focus:border-purple-500 dark:bg-slate-700 dark:text-white" value="${eRemarkVal}"></div>
+        </div>
+
         <div class="bg-slate-50 dark:bg-slate-900/50 p-5 rounded-xl border border-slate-200 dark:border-slate-700">
             <div class="flex justify-between items-center mb-4">
                 <h5 class="font-bold text-xs text-royal-700 dark:text-royal-400"><i class="fa-solid fa-gauge-high mr-1"></i> หมายเลขมิเตอร์ (วันที่หน่วยต้องนำส่ง)</h5>
@@ -2249,6 +2278,7 @@ window.addSiteRow = function(containerId, data = null) {
     `; 
     
     document.getElementById(containerId).appendChild(div); 
+    if (trialOn && div.querySelector('.s-trial-period')) div.querySelector('.s-trial-period').checked = true;
     let dynFp = flatpickr('#' + siteId + '_date', window._flatpickrDayConfig(false));
     if (sDate) {
       dynFp.setDate(sDate, false);
@@ -2256,24 +2286,452 @@ window.addSiteRow = function(containerId, data = null) {
     }
 
     let sMeterRaw = data ? (data['เลขมิเตอร์ เช่น M01(1) หรือ M02(-2)'] || data['เลขมิเตอร์ (คั่นด้วย ,)'] || data['เลขมิเตอร์'] || '') : '';
-    if (sMeterRaw && String(sMeterRaw).trim() !== '') {
-        let meters = String(sMeterRaw).split(',').map(m => m.trim()).filter(m => m !== '');
-        meters.forEach(mStr => {
-            let mName = mStr;
-            let mRuleRaw = '1';
-            let pIdx = mStr.lastIndexOf('(');
-            if (pIdx !== -1 && mStr.endsWith(')')) {
-                mName = mStr.substring(0, pIdx).trim();
-                mRuleRaw = mStr.substring(pIdx + 1, mStr.length - 1).trim();
-            }
-            let rType = 'first_day', rVal = 0;
-            if (mRuleRaw === '1') { rType = 'first_day'; rVal = 0; } 
-            else if (mRuleRaw.startsWith('-')) { rType = 'end_minus_x'; rVal = Math.abs(parseInt(mRuleRaw)); }
-            window.addSubSiteMeterRow(meterContainerId, mName, rType, rVal);
-        });
+    let parsedMeters = data && data._meters ? data._meters.filter(m => m.meterNo || m.ruleType !== 'first_day') : window.parseMeterList(sMeterRaw);
+    if (parsedMeters.length) {
+        parsedMeters.forEach(m => window.addSubSiteMeterRow(meterContainerId, m.meterNo, m.ruleType, m.ruleValue));
     } else {
         window.addSubSiteMeterRow(meterContainerId);
     }
+};
+
+// วันที่ให้บริการ: รับ 1/2/69, 1/2/2569, หรือเซลล์วันที่ของ Excel → YYYY-MM-DD ('' = ว่าง, null = อ่านไม่ได้)
+window.parseImportDate = function(v) {
+    if (v === undefined || v === null || String(v).trim() === '') return '';
+    let y, m, d;
+    if (typeof v === 'number') {
+        let t = new Date(Math.round((v - 25569) * 86400000));
+        y = t.getUTCFullYear(); m = t.getUTCMonth() + 1; d = t.getUTCDate();
+        if (y < 2000) y += 600; // พิมพ์ 1/2/69 แล้ว Excel มองเป็น 1969 → พ.ศ. 2569
+    } else {
+        let x = String(v).trim().match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{2}|\d{4})$/);
+        if (!x) return null;
+        d = +x[1]; m = +x[2]; y = +x[3];
+        if (y < 100) y += 2500;
+    }
+    if (y > 2400) y -= 543;
+    let c = new Date(y, m - 1, d);
+    if (c.getMonth() !== m - 1 || c.getDate() !== d) return null;
+    return y + '-' + String(m).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+};
+
+// วันตัดรอบ (เดือน 30 วัน, เดือน 31 วัน) → กฎวันส่งหน่วย = วันถัดไป  (null = ไม่ได้กรอก, {error} = คู่ที่คำนวณไม่ได้)
+window.cutDaysToRule = function(c30, c31) {
+    let a = parseInt(c30, 10), b = parseInt(c31, 10);
+    if (isNaN(a) && isNaN(b)) return null;
+    if (isNaN(a)) a = b - 1;
+    if (isNaN(b)) b = a + 1;
+    if (a >= 1 && a <= 30 && b === a + 1) return a === 30 ? { ruleType: 'first_day', ruleValue: 0 } : { ruleType: 'end_minus_x', ruleValue: 29 - a };
+    if (a === b && a >= 1 && a <= 27) return { ruleType: 'exact_day', ruleValue: a + 1 };
+    return { error: 'วันตัดรอบ ' + c30 + ' / ' + c31 + ' (กรอกแบบ 30/31, 27/28 หรือวันเดียวกันไม่เกิน 27)' };
+};
+
+// อ่านชีตแรก: แต่ละแถวได้ค่าที่แปลงแล้ว _date, _meters และรายการที่ผิด
+window.readImportRows = function(ws) {
+    let text = XLSX.utils.sheet_to_json(ws, { raw: false, defval: '' });
+    let raw = XLSX.utils.sheet_to_json(ws, { raw: true, defval: '' });
+    let errors = [], rows = [];
+    text.forEach((row, i) => {
+        if (Object.values(row).every(v => String(v).trim() === '')) return;
+        if (String(Object.values(row)[0]).indexOf('(ตัวอย่าง') === 0) return;
+        let line = i + 2, r = raw[i] || {};
+        row._line = line;
+        let pick = (o, start) => { let k = Object.keys(o).find(h => h.indexOf(start) === 0); return k ? o[k] : ''; };
+        let dv = pick(r, 'วันที่ให้บริการ');
+        if (dv === '') dv = pick(r, 'วันที่เริ่ม');
+        row._date = window.parseImportDate(dv);
+        if (row._date === null) errors.push('แถว ' + line + ': วันที่ให้บริการอ่านไม่ได้ (' + dv + ')');
+        let rule = window.cutDaysToRule(pick(row, 'วันตัดรอบ (เดือน 30'), pick(row, 'วันตัดรอบ (เดือน 31'));
+        if (rule && rule.error) errors.push('แถว ' + line + ': ' + rule.error);
+        let meterText = pick(row, 'เลขมิเตอร์');
+        row._meters = window.parseMeterList(meterText);
+        if (!row._meters.length) row._meters = [{ meterNo: '', ruleType: 'first_day', ruleValue: 0 }];
+        // วงเล็บท้ายเลขมิเตอร์มีสิทธิ์เหนือช่องวันตัดรอบ
+        let parts = String(meterText).split(',').map(x => x.trim()).filter(Boolean);
+        row._meters = row._meters.map((m, k) => {
+            if (/\)$/.test(parts[k] || '')) return Object.assign({ _rule: true }, m);
+            return rule && !rule.error ? Object.assign({ _rule: true }, m, rule) : m;
+        });
+        let dept = String(row['ชื่อแผนก'] || row['แผนก'] || '').trim();
+        row._dept = dept;
+        rows.push(row); // แผนกที่ไม่มีในระบบ ถามใน resolveImportDepts
+    });
+    return { rows: rows, errors: errors };
+};
+
+// ===== นำเข้า: เทียบกับโครงการเดิม แล้วเลือกอัปเดต / ข้าม / เพิ่มใหม่ =====
+window.IMPORT_ID_COL = 'รหัสระบบ (ห้ามแก้)';
+window.impNorm = function(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+window.impKey = function(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase(); };
+window.impFreq = function(v) {
+    v = window.impNorm(v);
+    return (window.getMaintFreqPerYear && /^(2 ครั้ง\/ปี|flex|แบบยืดหยุ่น|6|6 เดือนครั้ง \(2 ครั้ง\/ปี\))$/i.test(v)) ? '6' : v;
+};
+window.impDateText = function(v) {
+    let iso = window.formatForDateInput(v);
+    if (!iso) return '';
+    let a = iso.split('-');
+    return (+a[2]) + '/' + (+a[1]) + '/' + String((+a[0]) + 543).slice(-2);
+};
+// h = หัวคอลัมน์, alt = ชื่อเดิมใน template อื่น, get = ค่าปัจจุบันแบบที่เขียนลงไฟล์, set = ค่าที่ส่งบันทึก
+window.IMPORT_FIELDS = [
+    { h: 'ชื่อบริษัท', k: 'Company', must: true },
+    { h: 'ชื่อโครงการหลัก', k: 'MainProjectName' },
+    { h: 'เฟส', k: 'Phase' },
+    { h: 'กลุ่มดูแล', k: 'CareGroup' },
+    { h: 'ชื่อโครงการเต็ม', alt: ['ชื่อโครงการเต็ม (สาขา/สถานที่)', 'ชื่อสาขา', 'ชื่อโครงการ'], k: 'ProjectName', must: true },
+    { h: 'ชื่อโครงการย่อ', k: 'ShortName' },
+    { h: 'ชื่อแผนก', alt: ['แผนก'], k: 'DepartmentID', must: true, get: p => p.Department || '', norm: v => window.DeptRegistry.resolveId(v) || window.impNorm(v), set: v => window.DeptRegistry.resolveId(v) },
+    { h: 'เลขบัญชีผู้ใช้ไฟ', k: 'AccountNo' },
+    { h: 'ที่อยู่', k: 'Address' },
+    { h: 'วันที่ให้บริการ (ตัวอย่าง 1/2/69)', k: 'StartDate', must: true, get: p => window.impDateText(p.StartDate), file: r => r._date ? window.impDateText(r._date) : '', set: (v, r) => r._date },
+    { h: 'ผู้ตรวจ', k: 'DefaultInspector' },
+    { h: 'ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ', alt: ['ขนาดติดตั้ง (kWp)', 'kWp ตามเสนอ'], k: 'kWp', num: true },
+    { h: 'ขนาดติดตั้ง (kWp) ตามติดตั้งจริง', alt: ['kWp ติดตั้งจริง'], k: 'kWpActual', num: true },
+    { h: 'พื้นที่', k: 'PEARegion' },
+    { h: 'พิกัด (Lat, Lng)', k: 'Lat', get: p => (p.Lat || p.Lng) ? (p.Lat || '') + ', ' + (p.Lng || '') : '', norm: v => window.impKey(v), put: (d, v) => { let a = v.split(','); d.Lat = (a[0] || '').trim(); d.Lng = (a[1] || '').trim(); } },
+    { h: 'ระยะทดลอง (ใช่/ไม่)', k: 'TrialPeriod', must: true, get: p => p.TrialPeriod ? 'ใช่' : 'ไม่', norm: v => window.isYesText(v) ? 'ใช่' : 'ไม่', set: v => window.isYesText(v) },
+    { h: 'ระยะเวลาสัญญา (ปี)', k: 'DurationYears', num: true, must: true },
+    { h: 'จำนวนงวด (เดือน)', k: 'DurationCycles', num: true, must: true },
+    { h: 'ความถี่ (เดือน/ครั้ง)', k: 'MaintFreq', must: true, get: p => window.impFreq(p.MaintFreq), norm: v => window.impFreq(v), set: v => window.impFreq(v) === '6' ? '2 ครั้ง/ปี' : v },
+    { h: 'เลขที่สัญญา PEA-Vendor', k: 'VendorContract' },
+    { h: 'เลขที่สัญญา PEA-Owner', k: 'OwnerContract' },
+    { h: 'หมายเหตุ', alt: ['Remarks', 'remarks'], k: 'Remarks' }
+];
+window.impGet = function(f, p) { return window.impNorm(f.get ? f.get(p) : p[f.k]); };
+
+// รวมแถวมิเตอร์ของสถานที่เดียวกันเป็นโครงการเดียว
+window.importGroups = function() {
+    let map = {}, list = [], K = window.impKey;
+    (allData.projects || []).forEach(p => {
+        let key = [p.Company, p.MainProjectName, p.Phase, p.ProjectName].map(K).join('|');
+        let g = map[key];
+        if (!g) { g = map[key] = { key: key, p: p, ids: [], meters: [], nw: window.getProjectCategory(p) === 'nationwide' }; list.push(g); }
+        g.ids.push(String(p.ID));
+        let t = p.RuleType || 'first_day', v = parseInt(p.RuleValue, 10) || 0;
+        if (t === 'first_day' || (t === 'exact_day' && v === 1)) { t = 'first_day'; v = 0; }
+        g.meters.push({ meterNo: String(p.MeterNo || '').trim(), ruleType: t, ruleValue: v });
+    });
+    return list;
+};
+
+window.impMeterText = function(list) {
+    return list.map(m => (m.meterNo || '(ไม่มีเลข)') + ' · ' + (m.ruleType === 'first_day' ? 'ส่งวันที่ 1' : m.ruleType === 'exact_day' ? 'ส่งวันที่ ' + m.ruleValue : 'ส่งก่อนสิ้นเดือน ' + m.ruleValue + ' วัน')).join(', ');
+};
+window.impMeterDiff = function(row, g) {
+    let given = (row._meters || []).filter(m => m.meterNo);
+    let next;
+    if (given.length) {
+        next = given.map(m => {
+            if (m._rule) return m;
+            let old = g.meters.find(x => window.impKey(x.meterNo) === window.impKey(m.meterNo)) || g.meters[0];
+            return { meterNo: m.meterNo, ruleType: old.ruleType, ruleValue: old.ruleValue };
+        });
+    } else if (row._meters && row._meters[0] && row._meters[0]._rule) {
+        next = g.meters.map(m => ({ meterNo: m.meterNo, ruleType: row._meters[0].ruleType, ruleValue: row._meters[0].ruleValue }));
+    } else return null;
+    next = next.map(m => ({ meterNo: m.meterNo, ruleType: m.ruleType, ruleValue: m.ruleValue }));
+    let sig = l => l.map(m => window.impKey(m.meterNo) + ':' + m.ruleType + ':' + m.ruleValue).sort().join('|');
+    if (sig(next) === sig(g.meters)) return null;
+    let keep = g.meters.filter(m => m.meterNo && !next.some(n => window.impKey(n.meterNo) === window.impKey(m.meterNo)));
+    let note = keep.length && next.length < g.meters.length ? 'มิเตอร์ที่ไม่มีในไฟล์จะไม่ถูกลบอัตโนมัติ' : '';
+    return { h: 'เลขมิเตอร์ / วันส่งหน่วย', old: window.impMeterText(g.meters), val: window.impMeterText(next), note: note, meters: next };
+};
+
+window.impDiffs = function(row, g, errors) {
+    let out = [];
+    window.IMPORT_FIELDS.forEach(f => {
+        let v;
+        if (f.file) v = f.file(row);
+        else {
+            let h = [f.h].concat(f.alt || []).find(x => row[x] !== undefined && window.impNorm(row[x]) !== '');
+            v = h ? window.impNorm(row[h]) : '';
+        }
+        if (v === '') return; // ช่องว่าง = คงค่าเดิม
+        if (v === '-') { if (f.must) return; v = ''; } // "-" = ลบค่า
+        let old = window.impGet(f, g.p), norm = f.norm || window.impNorm;
+        if (f.num && v !== '') {
+            v = v.replace(/,/g, '');
+            if (isNaN(Number(v))) { errors.push('แถว ' + row._line + ': ' + f.h + ' ต้องเป็นตัวเลข (' + v + ')'); return; }
+            if (old !== '' && Number(old.replace(/,/g, '')) === Number(v)) return;
+        }
+        if ((v === '' ? '' : norm(v)) === (old === '' ? '' : norm(old))) return;
+        let data = {};
+        if (f.put) f.put(data, v); else data[f.k] = f.set ? f.set(v, row) : v;
+        if (f.k === 'DurationYears' && Number(g.p.DurationCycles) === Math.round(Number(old) * 12)) data.DurationCycles = String(Math.round(Number(v) * 12));
+        let note = '';
+        if (f.k === 'StartDate') note = 'การปรับงวดที่เคยตั้งไว้ของโครงการนี้จะถูกล้าง';
+        if (g.nw && (f.k === 'Phase' || f.k === 'MainProjectName')) note = 'ประวัติบำรุงรักษาผูกกับเฟส โครงการนี้จะไปใช้ประวัติของเฟสใหม่';
+        out.push({ h: f.h.replace(' (ตัวอย่าง 1/2/69)', ''), old: old, val: v, note: note, data: data });
+    });
+    let m = window.impMeterDiff(row, g);
+    if (m) out.push(m);
+    return out;
+};
+
+window.impMatch = function(row, groups, ctx) {
+    let K = window.impKey, ids = String(row[window.IMPORT_ID_COL] || '').split(',').map(x => x.trim()).filter(Boolean);
+    let g = ids.length ? groups.find(x => x.ids.some(i => ids.indexOf(i) >= 0)) : null;
+    if (g) return { g: g, how: 'id' };
+    let one = l => l.length === 1 ? l[0] : null;
+    let name = K(row['ชื่อโครงการเต็ม'] || row['ชื่อโครงการเต็ม (สาขา/สถานที่)'] || row['ชื่อสาขา'] || row['ชื่อโครงการ']);
+    let comp = K(row['ชื่อบริษัท'] || ctx.company), main = K(row['ชื่อโครงการหลัก'] || ctx.main), phase = K(row['เฟส'] || ctx.phase);
+    if (name) {
+        g = one(groups.filter(x => K(x.p.ProjectName) === name && (!ctx.nw || x.nw) && (!comp || K(x.p.Company) === comp) &&
+            (!phase || K(x.p.Phase) === phase) && (!main || !x.nw || K(x.p.MainProjectName) === main)));
+        if (g) return { g: g, how: 'ชื่อโครงการ' };
+    }
+    let acc = K(row['เลขบัญชีผู้ใช้ไฟ']);
+    if (acc && acc !== '-') { g = one(groups.filter(x => K(x.p.AccountNo) === acc)); if (g) return { g: g, how: 'เลขบัญชีผู้ใช้ไฟ' }; }
+    let ms = (row._meters || []).map(m => K(m.meterNo)).filter(Boolean);
+    if (ms.length) { g = one(groups.filter(x => x.meters.some(m => m.meterNo && ms.indexOf(K(m.meterNo)) >= 0))); if (g) return { g: g, how: 'เลขมิเตอร์' }; }
+    return null;
+};
+
+// รายการที่ดาวน์โหลดไป (ชีตซ่อน) ใช้บอกว่ามีโครงการใดหายไปจากไฟล์
+window.readExportedIds = function(wb) {
+    let ws = wb.Sheets['_sam'];
+    return ws ? XLSX.utils.sheet_to_json(ws, { header: 1, raw: false }).map(r => String(r[0] || '').split(',')[0]).filter(Boolean) : [];
+};
+
+// แผนกในไฟล์ที่ไม่มีในระบบ: สร้างใหม่ (admin) / ใช้แผนกที่มี / เว้นว่าง แล้วค่อยทำต่อ
+window.resolveImportDepts = function(rows, next) {
+    let count = {};
+    rows.forEach(r => { if (r._dept && !window.DeptRegistry.resolveId(r._dept)) count[r._dept] = (count[r._dept] || 0) + 1; });
+    let names = Object.keys(count), e = window.esc;
+    if (!names.length) return next();
+    let admin = window.normalizeUserRole(window.currentUser.role) === 'admin';
+    let opts = window.DeptRegistry.activeList().map(d => '<option value="id:' + e(d.id) + '">ใช้แผนก ' + e(d.name) + '</option>').join('');
+    Swal.fire({
+        icon: 'question', title: 'พบแผนกที่ไม่มีในระบบ', showCancelButton: true, confirmButtonText: 'ทำต่อ', cancelButtonText: 'ยกเลิก',
+        html: '<div style="text-align:left;font-size:14px">' + names.map((n, i) => '<label style="display:block;margin-bottom:.8rem"><b>' + e(n) + '</b> (' + count[n] + ' แถว)<select class="imp-act" data-i="' + i + '" style="display:block;width:100%;margin-top:.3rem"><option value="">เลือกวิธีจัดการ</option>' +
+            (admin ? '<option value="new">สร้างแผนกใหม่ชื่อนี้</option>' : '') + opts + '<option value="keep">ไม่ใช้ค่าแผนกนี้ (โครงการเดิมคงแผนกเดิม)</option></select></label>').join('') +
+            '<small>' + (admin ? 'แผนกใหม่จะถูกสร้างทันทีที่กดทำต่อ และต้องกำหนดผู้ใช้ของแผนกนั้นในหน้าจัดการผู้ใช้' : 'การสร้างแผนกใหม่ต้องใช้บัญชีผู้ดูแลระบบ') + '</small></div>',
+        preConfirm: () => {
+            let v = Array.from(Swal.getPopup().querySelectorAll('select.imp-act')).map(x => x.value);
+            if (v.some(x => !x)) { Swal.showValidationMessage('กรุณาเลือกให้ครบทุกแผนก'); return false; }
+            return v;
+        }
+    }).then(r => {
+        if (!r.isConfirmed) return;
+        let use = {}, create = [];
+        names.forEach((n, i) => { let v = r.value[i]; if (v === 'new') create.push(n); else use[n] = v === 'keep' ? '' : window.DeptRegistry.getName(v.slice(3)); });
+        let done = () => {
+            rows.forEach(row => {
+                if (use[row._dept] === undefined) return;
+                let v = use[row._dept];
+                row._dept = v;
+                ['ชื่อแผนก', 'แผนก'].forEach(h => { if (row[h] !== undefined) row[h] = v; });
+            });
+            next();
+        };
+        let fail = err => { Swal.close(); Swal.fire('สร้างแผนกไม่สำเร็จ', window.rpcResultMessage(err, 'ลองใหม่อีกครั้ง'), 'error'); };
+        let step = i => {
+            if (i < create.length) return google.script.run.withSuccessHandler(res => (res && res.status === 'success') ? step(i + 1) : fail(res)).withFailureHandler(fail).saveDepartment({ name: create[i] }, window.currentUser.username);
+            // โหลดรายชื่อแผนกใหม่ก่อนเทียบข้อมูล
+            window.fetchData(() => {
+                Swal.close();
+                if (create.some(n => !window.DeptRegistry.resolveId(n))) return fail({ message: 'สร้างแล้วแต่ยังโหลดรายชื่อแผนกไม่ได้ กรุณารีเฟรชหน้าแล้วนำเข้าใหม่' });
+                done();
+            }, { forceFull: true });
+        };
+        if (!create.length) return done();
+        window.showLoadingOverlay('กำลังสร้างแผนก...');
+        step(0);
+    });
+};
+
+// ctx: {company, main, phase, nw, exported} · onNew(rows) = บันทึก/แสดงแถวที่เป็นโครงการใหม่
+window.reviewImport = function(rows, ctx, onNew) {
+    window.resolveImportDepts(rows, () => window.showImportReview(rows, ctx, onNew));
+};
+window.showImportReview = function(rows, ctx, onNew) {
+    let groups = window.importGroups(), errors = [], items = [], fresh = [], same = 0, seen = {}, newSeen = {};
+    rows.forEach(row => {
+        let m = window.impMatch(row, groups, ctx);
+        let name = window.impNorm(row['ชื่อโครงการเต็ม'] || row['ชื่อโครงการเต็ม (สาขา/สถานที่)'] || row['ชื่อสาขา'] || row['ชื่อโครงการ']);
+        if (!m) {
+            let nk = [row['ชื่อบริษัท'], row['ชื่อโครงการหลัก'], row['เฟส'], name].map(window.impKey).join('|');
+            if (!name) errors.push('แถว ' + row._line + ': ไม่ได้กรอกชื่อโครงการเต็ม');
+            else if (newSeen[nk]) errors.push('แถว ' + newSeen[nk] + ' และ ' + row._line + ': ชื่อซ้ำกันเองในไฟล์ (' + name + ')');
+            newSeen[nk] = row._line;
+            row._lost = !!window.impNorm(row[window.IMPORT_ID_COL]); // มีรหัสเดิมแต่ถูกลบจากระบบแล้ว
+            fresh.push(row);
+            return;
+        }
+        if (seen[m.g.key]) { errors.push('แถว ' + seen[m.g.key] + ' และ ' + row._line + ': ตรงกับโครงการเดียวกัน (' + m.g.p.ProjectName + ')' + (m.how === 'id' ? ' ถ้าคัดลอกแถวมาเพิ่มโครงการใหม่ ให้ลบรหัสระบบในแถวใหม่' : '')); return; }
+        seen[m.g.key] = row._line;
+        let diffs = window.impDiffs(row, m.g, errors);
+        if (!diffs.length) { same++; return; }
+        items.push({ row: row, g: m.g, how: m.how, diffs: diffs, ok: window.checkAccess(window.projectDeptId(m.g.p)),
+            unsure: m.how === 'เลขมิเตอร์' && name !== '' && window.impKey(name) !== window.impKey(m.g.p.ProjectName) });
+    });
+    if (errors.length) return window.showImportErrors(errors);
+    let gone = groups.filter(g => !seen[g.key] && (ctx.exported || []).some(id => g.ids.indexOf(id) >= 0));
+    let goneText = gone.length ? 'มี ' + gone.length + ' โครงการที่ดาวน์โหลดไปแต่ไม่มีในไฟล์นี้ ระบบจะไม่ลบให้ ถ้าต้องการลบให้ลบในหน้ารายละเอียดโครงการ' : '';
+    if (!items.length && !same && !gone.length && !fresh.some(r => r._lost)) return onNew(fresh);
+    if (!items.length && !fresh.length) return Swal.fire('ข้อมูลตรงกันแล้ว', 'ทั้ง ' + same + ' โครงการในไฟล์ตรงกับข้อมูลในระบบ ไม่มีอะไรต้องอัปเดต' + (goneText ? ' · ' + goneText : ''), 'info');
+    window._imp = { items: items, fresh: fresh, onNew: onNew };
+    let e = window.esc;
+    document.getElementById('impSummary').innerHTML = '<b class="imp-warn">ไม่ตรงกับในระบบ ' + items.length + '</b><b>ตรงกันแล้ว ' + same + '</b><b class="imp-new">โครงการใหม่ ' + fresh.length + '</b>' + (gone.length ? '<b class="imp-warn">ไม่มีในไฟล์ ' + gone.length + '</b>' : '');
+    document.getElementById('impList').innerHTML = items.map((it, i) =>
+        '<div class="imp-item" data-i="' + i + '"><div class="imp-head"><div><b>' + e(it.g.p.ProjectName || it.g.p.Company) + '</b><small>' + e([it.g.p.Company, it.g.p.Phase].filter(Boolean).join(' · ')) +
+        (it.how === 'id' ? '' : ' · พบซ้ำจาก' + e(it.how)) + '</small>' + (it.unsure ? '<small class="imp-note">เลขมิเตอร์ตรงกันแต่ชื่อต่างกัน โปรดตรวจว่าเป็นที่เดียวกัน</small>' : '') + '</div>' +
+        (it.ok ? '<select class="imp-act" onchange="window.impRefresh()"><option value="update"' + (it.unsure ? '' : ' selected') + '>อัปเดตของเดิม</option><option value="skip"' + (it.unsure ? ' selected' : '') + '>ข้าม ไม่เปลี่ยน</option>' + (it.how === 'id' ? '' : '<option value="new">เพิ่มเป็นโครงการใหม่</option>') + '</select>' : '<small class="imp-note">ไม่มีสิทธิ์แก้ไขแผนกนี้</small>') +
+        '</div><table><thead><tr><th></th><th>ข้อมูล</th><th>ในระบบตอนนี้</th><th>ในไฟล์</th></tr></thead><tbody>' +
+        it.diffs.map((d, j) => '<tr><td><input type="checkbox" data-j="' + j + '" checked onchange="window.impRefresh()" aria-label="ใช้ค่าใหม่ของ ' + e(d.h) + '"' + (it.ok ? '' : ' disabled') + '></td><td>' + e(d.h) + '</td><td class="imp-old">' + (e(d.old) || '—') + '</td><td class="imp-val">' + (e(d.val) || '(ลบค่า)') + (d.note ? '<small class="imp-note">' + e(d.note) + '</small>' : '') + '</td></tr>').join('') +
+        '</tbody></table></div>').join('') +
+        (fresh.length ? '<div class="imp-item"><b>' + (ctx.nw ? 'สถานที่ใหม่ที่จะเพิ่มลงในฟอร์ม' : 'โครงการใหม่ที่จะเพิ่ม') + '</b>' + fresh.map((r, i) => '<label class="exp-row"><input type="checkbox" class="imp-fresh" value="' + i + '"' + (r._lost ? '' : ' checked') + ' onchange="window.impRefresh()"> ' +
+            e(window.impNorm(r['ชื่อโครงการเต็ม'] || r['ชื่อโครงการเต็ม (สาขา/สถานที่)'] || r['ชื่อสาขา'] || r['ชื่อโครงการ'])) + (r._lost ? '<small class="imp-note">โครงการนี้ถูกลบจากระบบไปแล้ว ติ๊กถ้าต้องการเพิ่มกลับเป็นโครงการใหม่</small>' : '') + '</label>').join('') + '</div>' : '') +
+        (gone.length ? '<div class="imp-item"><small class="imp-note">' + e(goneText) + '</small><p class="imp-names">' + gone.map(g => e(g.p.ProjectName || g.p.Company)).join(', ') + '</p></div>' : '');
+    window.showModal('importReviewModal');
+    window.impRefresh();
+};
+
+window.impCollect = function() {
+    let st = window._imp, updates = [], news = [];
+    document.querySelectorAll('#impList .imp-item[data-i]').forEach(el => {
+        let it = st.items[+el.dataset.i], act = (el.querySelector('.imp-act') || {}).value || 'skip';
+        el.classList.toggle('imp-off', act !== 'update');
+        if (act === 'new') { it.row._forceNew = true; news.push(it.row); return; }
+        if (act !== 'update') return;
+        let u = { ids: it.g.ids, fields: {} }, n = 0;
+        // ให้ค่าที่ผู้ใช้กรอกตรงๆ (เช่น จำนวนงวด) ทับค่าที่คำนวณตาม
+        el.querySelectorAll('input[data-j]:checked').forEach(c => { let d = it.diffs[+c.dataset.j]; n++; if (d.meters) u.meters = d.meters; else Object.assign(u.fields, d.data); });
+        if (n) updates.push(u);
+    });
+    document.querySelectorAll('#impList .imp-fresh:checked').forEach(c => news.push(st.fresh[+c.value]));
+    return { updates: updates, news: news };
+};
+window.impRefresh = function() {
+    let c = window.impCollect(), b = document.getElementById('impConfirm');
+    b.disabled = !c.updates.length && !c.news.length;
+    b.textContent = [c.updates.length ? 'อัปเดต ' + c.updates.length + ' โครงการ' : '', c.news.length ? 'เพิ่มใหม่ ' + c.news.length : ''].filter(Boolean).join(' และ') || 'ยังไม่ได้เลือกรายการ';
+};
+window.impSetAll = function(act) {
+    document.querySelectorAll('#impList .imp-act').forEach(s => { s.value = act; });
+    window.impRefresh();
+};
+window.impApply = function() {
+    let c = window.impCollect(), st = window._imp;
+    let next = function(n) {
+        window.closeModal('importReviewModal');
+        if (n) { window.showToast('อัปเดตแล้ว ' + n + ' โครงการ'); window.closeModal('bulkAddModal'); window.fetchData(null, { forceFull: true }); }
+        if (c.news.length) st.onNew(c.news);
+    };
+    if (!c.updates.length) return next(0);
+    window.showLoadingOverlay('กำลังอัปเดตข้อมูล...');
+    let fail = err => { Swal.close(); Swal.fire('ยังไม่ได้อัปเดต', window.rpcResultMessage(err, 'บันทึกไม่สำเร็จ'), 'error'); };
+    google.script.run.withSuccessHandler(res => {
+        if (!res || res.status !== 'success') return fail(res);
+        Swal.close();
+        next(c.updates.length);
+    }).withFailureHandler(fail).applyImportUpdates(c.updates, window.currentUser.username);
+};
+
+// ===== ดาวน์โหลดโครงการที่เลือกไปแก้ไข แล้วนำไฟล์เดิมกลับเข้ามาอัปเดต =====
+window.showExportPicker = function() {
+    if (!window.requireExportAuth()) return;
+    let groups = window.importGroups().filter(g => window.checkAccess(window.projectDeptId(g.p)));
+    if (!groups.length) return Swal.fire('ไม่มีข้อมูล', 'ไม่มีโครงการที่บัญชีนี้แก้ไขได้', 'info');
+    let secs = {}, e = window.esc;
+    groups.forEach((g, i) => {
+        let t = g.nw ? window.getMainProjectName(g.p) + (g.p.Phase ? ' · ' + g.p.Phase : '') : 'โครงการเดี่ยว';
+        (secs[t] = secs[t] || { nw: g.nw, list: [] }).list.push(i);
+    });
+    window._exp = groups;
+    document.getElementById('expList').innerHTML = Object.keys(secs).sort((a, b) => (secs[b].nw - secs[a].nw) || a.localeCompare(b, 'th')).map(t =>
+        '<details class="exp-sec"><summary><input type="checkbox" class="exp-all" aria-label="เลือกทั้งหมดใน ' + e(t) + '" onclick="event.stopPropagation()" onchange="window.expAll(this)"> <b>' + e(t) + '</b> <small>' + (secs[t].nw ? 'ทั่วประเทศ · ' : '') + secs[t].list.length + ' แห่ง</small></summary>' +
+        secs[t].list.map(i => { let p = groups[i].p, n = groups[i].nw ? p.ProjectName : [p.Company, p.ProjectName].filter(Boolean).join(' — ');
+            return '<label class="exp-row" data-q="' + e(window.impKey([n, p.Company, p.ShortName, p.Phase, p.AccountNo, groups[i].meters.map(m => m.meterNo).join(' ')].join(' '))) + '"><input type="checkbox" class="exp-one" value="' + i + '" onchange="window.expCount()"> ' + e(n || p.ID) + '</label>'; }).join('') + '</details>').join('');
+    document.getElementById('expSearch').value = '';
+    window.showModal('exportPickerModal');
+    window.expCount();
+};
+window.expFilter = function() {
+    let q = window.impKey(document.getElementById('expSearch').value);
+    document.querySelectorAll('#expList .exp-sec').forEach(s => {
+        let n = 0;
+        s.querySelectorAll('.exp-row').forEach(r => { let ok = !q || r.dataset.q.indexOf(q) >= 0; r.hidden = !ok; if (ok) n++; });
+        s.hidden = !n; s.open = !!q && n > 0;
+    });
+    window.expCount();
+};
+// เลือกทั้งกลุ่ม = เฉพาะรายการที่มองเห็นตามคำค้น
+window.expAll = function(box) {
+    box.closest('.exp-sec').querySelectorAll('.exp-row').forEach(r => { if (!r.hidden) r.querySelector('input').checked = box.checked; });
+    window.expCount();
+};
+window.expCount = function() {
+    document.querySelectorAll('#expList .exp-sec').forEach(s => {
+        let v = Array.from(s.querySelectorAll('.exp-row')).filter(r => !r.hidden).map(r => r.querySelector('input')), on = v.filter(x => x.checked).length, a = s.querySelector('.exp-all');
+        a.checked = v.length > 0 && on === v.length; a.indeterminate = on > 0 && on < v.length;
+    });
+    let n = document.querySelectorAll('#expList .exp-one:checked').length, b = document.getElementById('expDownload');
+    b.disabled = !n; b.textContent = n ? 'ดาวน์โหลด ' + n + ' โครงการ' : 'เลือกโครงการก่อน';
+};
+window.ruleToCutDays = function(m) {
+    if (m.ruleType === 'first_day') return [30, 31];
+    if (m.ruleType === 'end_minus_x' && m.ruleValue <= 28) return [29 - m.ruleValue, 30 - m.ruleValue];
+    if (m.ruleType === 'exact_day' && m.ruleValue >= 2 && m.ruleValue <= 28) return [m.ruleValue - 1, m.ruleValue - 1];
+    return null;
+};
+window.buildEditWorkbook = function(groups) {
+    const cut30 = 'วันตัดรอบ (เดือน 30 วัน)', cut31 = 'วันตัดรอบ (เดือน 31 วัน)';
+    let fields = window.IMPORT_FIELDS, at = fields.findIndex(f => f.k === 'StartDate') + 1;
+    let header = [window.IMPORT_ID_COL, 'ประเภท'].concat(fields.slice(0, at).map(f => f.h), [cut30, cut31, 'เลขมิเตอร์'], fields.slice(at).map(f => f.h));
+    let cell = (f, p) => { let v = window.impGet(f, p); return f.num && v !== '' && !isNaN(Number(v)) ? Number(v) : v; };
+    let rows = groups.map(g => {
+        let m0 = g.meters[0], sameRule = g.meters.every(m => m.ruleType === m0.ruleType && m.ruleValue === m0.ruleValue), cut = sameRule ? window.ruleToCutDays(m0) : null;
+        let meters = g.meters.map(m => m.meterNo + (cut ? '' : m.ruleType === 'first_day' ? '(1)' : m.ruleType === 'exact_day' ? '(=' + m.ruleValue + ')' : '(-' + m.ruleValue + ')')).filter(Boolean).join(', ');
+        return [g.ids.join(','), g.nw ? 'ทั่วประเทศ' : 'รายโครงการ'].concat(fields.slice(0, at).map(f => cell(f, g.p)), [cut ? cut[0] : '', cut ? cut[1] : '', meters], fields.slice(at).map(f => cell(f, g.p)));
+    });
+    let wb = XLSX.utils.book_new(), ws = XLSX.utils.aoa_to_sheet([header].concat(rows));
+    // เก็บเป็นข้อความ ไม่ให้ Excel แปลงวันที่และเลขบัญชีเอง
+    Object.keys(ws).forEach(a => { if (a[0] !== '!' && ws[a].t === 's') ws[a].z = '@'; });
+    ws['!cols'] = header.map(h => ({ wch: Math.max(14, Math.min(34, h.length + 2)) }));
+    XLSX.utils.book_append_sheet(wb, ws, 'แก้ไขโครงการ');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(groups.map(g => [g.ids.join(',')])), '_sam');
+    wb.Workbook = { Sheets: [{ Hidden: 0 }, { Hidden: 1 }, { Hidden: 0 }] };
+    let hs = XLSX.utils.aoa_to_sheet([['คอลัมน์', 'วิธีกรอก'],
+        [window.IMPORT_ID_COL, 'ใช้จับคู่กับโครงการเดิม ห้ามแก้หรือลบ · เพิ่มโครงการใหม่ให้เว้นว่าง'],
+        ['ช่องที่เว้นว่าง', 'คงค่าเดิมในระบบ'], ['ต้องการลบค่า', 'พิมพ์ - (ขีดเดียว) ในช่องนั้น'],
+        ['ลบแถวออกจากไฟล์', 'ไม่มีผลกับโครงการในระบบ'],
+        ['ประเภท', 'ทั่วประเทศ หรือ รายโครงการ (ใช้เฉพาะแถวที่เพิ่มใหม่)'],
+        ['ชื่อแผนก', 'ชื่อในระบบ: ' + window.templateDeptNames() + ' · ถ้าใส่ชื่ออื่น ระบบจะถามว่าจะสร้างแผนกใหม่หรือใช้แผนกที่มี'],
+        ['ความถี่ (เดือน/ครั้ง)', '6 = 2 ครั้ง/ปี'],
+        ['เลขมิเตอร์', 'หลายมิเตอร์คั่นด้วย , · ถ้าวันส่งหน่วยต่างกันใส่ท้ายเลข: (1) = วันที่ 1, (-2) = ก่อนสิ้นเดือน 2 วัน, (=26) = วันที่ 26'],
+        ['นำกลับเข้าระบบ', 'เมนู นำเข้าข้อมูลโครงการ (Excel) → ข้อ 2 ระบบจะแสดงช่องที่เปลี่ยนให้ตรวจก่อนบันทึก']
+    ].concat(window.templateSiteHelp().filter(r => r[0] !== 'เลขมิเตอร์')));
+    hs['!cols'] = [{ wch: 30 }, { wch: 100 }];
+    XLSX.utils.book_append_sheet(wb, hs, 'คำอธิบาย');
+    return wb;
+};
+window.downloadSelectedProjects = function() {
+    if (!window.requireExportAuth()) return;
+    let sel = Array.from(document.querySelectorAll('#expList .exp-one:checked')).map(x => window._exp[+x.value]);
+    if (!sel.length) return;
+    let d = new Date(), z = n => String(n).padStart(2, '0');
+    XLSX.writeFile(window.buildEditWorkbook(sel), 'SAM_แก้ไขโครงการ_' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '.xlsx');
+    window.closeModal('exportPickerModal');
+    window.showToast('ดาวน์โหลด ' + sel.length + ' โครงการแล้ว แก้ไขแล้วนำไฟล์กลับเข้ามาที่ข้อ 2');
+};
+
+window.showImportErrors = function(errors) {
+    Swal.fire({ icon: 'error', title: 'ยังไม่ได้นำเข้า', html: '<div style="text-align:left;max-height:38vh;overflow:auto;font-size:13px">' + errors.slice(0, 30).map(window.esc).join('<br>') + (errors.length > 30 ? '<br>… อีก ' + (errors.length - 30) + ' รายการ' : '') + '</div>' });
+};
+
+window.isYesText = function(v) { return /^(ใช่|yes|y|true|1)$/i.test(String(v || '').trim()); };
+
+// "M01(1), M02(-2)" → [{meterNo, ruleType, ruleValue}]  (1 = วันที่ 1, -N = ก่อนสิ้นเดือน N วัน)
+window.parseMeterList = function(raw) {
+    return String(raw || '').split(',').map(x => x.trim()).filter(Boolean).map(mStr => {
+        let name = mStr, rule = '1';
+        let i = mStr.lastIndexOf('(');
+        if (i !== -1 && mStr.endsWith(')')) { name = mStr.substring(0, i).trim(); rule = mStr.substring(i + 1, mStr.length - 1).trim(); }
+        if (/^=\d+$/.test(rule)) return { meterNo: name, ruleType: 'exact_day', ruleValue: parseInt(rule.slice(1), 10) };
+        let isEnd = rule.startsWith('-');
+        return { meterNo: name, ruleType: isEnd ? 'end_minus_x' : 'first_day', ruleValue: isEnd ? (Math.abs(parseInt(rule)) || 0) : 0 };
+    });
 };
 
 window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'first_day', ruleValue = 0) { 
@@ -2286,7 +2744,8 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
         <input type="text" placeholder="รหัสอุปกรณ์" value="${window.esc(meterNoVal)}" class="s-m-no flex-[5] border border-slate-200 dark:border-slate-600 p-2.5 rounded-lg text-sm dark:bg-slate-700 dark:text-white outline-none focus:border-purple-500 transition">
         <select class="s-m-type flex-[3] border border-slate-200 dark:border-slate-600 text-sm p-2.5 rounded-lg dark:bg-slate-700 dark:text-white outline-none focus:border-purple-500 transition cursor-pointer" onchange="window.toggleMeterVal(this)">
             <option value="first_day" ${isF ? 'selected' : ''}>วันที่ 1</option>
-            <option value="end_minus_x" ${!isF ? 'selected' : ''}>สิ้นเดือนหักลบ (วัน)</option>
+            <option value="end_minus_x" ${ruleType === 'end_minus_x' ? 'selected' : ''}>สิ้นเดือนหักลบ (วัน)</option>
+            <option value="exact_day" ${ruleType === 'exact_day' ? 'selected' : ''}>ระบุวันที่</option>
         </select>
         <input type="number" value="${ruleValue}" class="s-m-val flex-[2] border border-slate-200 dark:border-slate-600 p-2.5 rounded-lg text-sm text-center font-bold outline-none transition ${isF ? 'bg-slate-100 dark:bg-slate-900 text-slate-400 cursor-not-allowed' : 'dark:bg-slate-700 dark:text-white'}" ${isF ? 'readonly' : ''}>
         <button type="button" onclick="this.parentElement.remove()" class="text-rose-500 w-10 h-10 shrink-0 flex items-center justify-center rounded-lg hover:bg-rose-50 dark:hover:bg-slate-700 transition" title="ลบอุปกรณ์"><i class="fa-solid fa-xmark"></i></button>
@@ -2318,7 +2777,8 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
           var p = st.p, nm = norm(st.name);
           var grp = norm(p.Company) + '|' + norm(p.MainProjectName) + '|' + norm(p.Phase);
           var reason = '';
-          if (existingByName[grp + '|' + nm]) reason = 'ชื่อสาขานี้มีอยู่แล้วในกลุ่มนี้';
+          if (p.ForceNew) reason = ''; // ผู้ใช้เลือกแล้วว่าเป็นโครงการใหม่
+          else if (existingByName[grp + '|' + nm]) reason = 'ชื่อสาขานี้มีอยู่แล้วในกลุ่มนี้';
           else if (nm && seenName[nm]) reason = 'ชื่อซ้ำกันเองในไฟล์';
           else {
             for (var i = 0; i < st.meters.length && !reason; i++) {
@@ -2417,6 +2877,11 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
 
         let projectsArray = [];
         let defaultInspector = document.getElementById('pInspector').value; // ผู้ตรวจหลัก
+        const unknownDepts = Array.from(rows).map(r => r.querySelector('.s-dept').value.trim()).filter(v => v && !window.DeptRegistry.resolveId(v));
+        if (unknownDepts.length) {
+            Swal.fire('ข้อผิดพลาด', 'ไม่พบแผนกในระบบ: ' + Array.from(new Set(unknownDepts)).join(', '), 'warning');
+            return;
+        }
         
         rows.forEach(row => {
             // ดึงพิกัดของการ์ดนั้นๆ
@@ -2451,8 +2916,20 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
 
             let tmpMeters = metersPayload.length > 0 ? metersPayload : [{meterNo: '', ruleType: 'first_day', ruleValue: 0}];
             tmpMeters.forEach((m, idx) => {
+                const rowPhase = row.querySelector('.s-phase').value.trim();
+                const rowDept = row.querySelector('.s-dept').value.trim();
+                const rowRemarks = row.querySelector('.s-remarks').value.trim();
+                const rowDeptId = rowDept ? window.DeptRegistry.resolveId(rowDept) : '';
                 projectsArray.push({
                     ...commonData,
+                    ...(rowPhase ? { phase: rowPhase, Phase: rowPhase } : {}),
+                    ...(rowDeptId ? { department: rowDept, Department: rowDept, departmentId: rowDeptId, DepartmentID: rowDeptId } : {}),
+                    ...(rowRemarks ? { remarks: rowRemarks, Remarks: rowRemarks } : {}),
+                    ForceNew: row.dataset.forceNew === '1',
+                    CareGroup: row.querySelector('.s-group').value.trim(),
+                    shortName: row.querySelector('.s-short').value.trim(), ShortName: row.querySelector('.s-short').value.trim(),
+                    AccountNo: row.querySelector('.s-account').value.trim(),
+                    Address: row.querySelector('.s-address').value.trim(),
                     projectType: 'nationwide', ProjectType: 'nationwide',
                     MainProjectName: mainProjectName, mainProjectName: mainProjectName,
                     ProjectName: siteNameVal, projectName: siteNameVal,
@@ -2534,6 +3011,9 @@ window.addSubSiteMeterRow = function(containerId, meterNoVal = '', ruleType = 'f
             mainProjectName: mainProjectName,
             ProjectName: mainProjectName, 
             projectName: mainProjectName,
+            shortName: document.getElementById('pShortName').value.trim(), ShortName: document.getElementById('pShortName').value.trim(),
+            AccountNo: document.getElementById('pAccountNo').value.trim(),
+            Address: document.getElementById('pAddress').value.trim(),
             
             kWp: document.getElementById('pkWp').value,
             kWpActual: document.getElementById('pkWpActual') ? document.getElementById('pkWpActual').value : '',
@@ -2623,7 +3103,9 @@ window.handleEditProject = async function(e) {
         company: document.getElementById('eComp').value, Company: document.getElementById('eComp').value,
         projectName: projectName, ProjectName: projectName,
         phase: document.getElementById('ePhase').value, Phase: document.getElementById('ePhase').value,
-        shortName: '', ShortName: '',
+        shortName: document.getElementById('eShortName').value.trim(), ShortName: document.getElementById('eShortName').value.trim(),
+        AccountNo: document.getElementById('eAccountNo').value.trim(),
+        Address: document.getElementById('eAddress').value.trim(),
         department: editDeptPayload.department, Department: editDeptPayload.Department,
         departmentId: editDeptPayload.departmentId, DepartmentID: editDeptPayload.DepartmentID,
         durationCycle: document.getElementById('eDurCycle').value, DurationCycles: document.getElementById('eDurCycle').value, 
@@ -2651,6 +3133,7 @@ window.handleEditProject = async function(e) {
           window.clearCycleOverridesForProjectIds(editSubIDs.split(','));
         }
         window.showToast('อัปเดตสำเร็จ'); window.closeModal('detailModal'); window.fetchData();
+        if (res && res.keptMeters && res.keptMeters.length) Swal.fire('บันทึกแล้ว แต่ยังมีมิเตอร์เดิมอยู่', 'ไม่ได้ลบมิเตอร์ ' + window.esc(res.keptMeters.join(', ')) + ' เพราะมีประวัติผูกอยู่', 'info');
       }).withFailureHandler((err) => {
         Swal.close();
         Swal.fire('ข้อผิดพลาด', (err && err.message) || 'อัปเดตไม่สำเร็จ', 'error');
@@ -3869,6 +4352,27 @@ window.handleEditProject = async function(e) {
       return rows;
     };
 
+    window.stopServer = function() {
+      if (!window.currentUser || window.normalizeUserRole(window.currentUser.role) !== 'admin') return;
+      Swal.fire({
+        icon: 'warning', title: 'หยุดเซิร์ฟเวอร์?',
+        html: 'ผู้ใช้ทุกคนจะใช้งานไม่ได้จนกว่าจะเปิดใหม่<br><b>เปิดใหม่จากหน้าเว็บไม่ได้</b> ต้องไปดับเบิลคลิกโปรแกรมที่เครื่องเซิร์ฟเวอร์',
+        showCancelButton: true, confirmButtonText: 'หยุดเซิร์ฟเวอร์', cancelButtonText: 'ยกเลิก', confirmButtonColor: '#e11d48'
+      }).then(function(r) {
+        if (!r.isConfirmed) return;
+        var fail = function(err) { Swal.fire('ผิดพลาด', window.rpcResultMessage(err, 'หยุดเซิร์ฟเวอร์ไม่สำเร็จ'), 'error'); };
+        google.script.run.withSuccessHandler(function(res) {
+          if (!res || res.status !== 'success') return fail(res);
+          window.closeModal('systemStatusModal');
+          Swal.fire({
+            icon: 'success', title: 'หยุดเซิร์ฟเวอร์แล้ว', allowOutsideClick: false, allowEscapeKey: false,
+            html: '<div style="text-align:left;font-size:14px;line-height:1.7">1. คัดลอกโฟลเดอร์ข้อมูล <b>' + window.esc(res.folder) + '</b><br>2. เปิดใหม่: ดับเบิลคลิก <b>' + window.esc(res.exe) + '</b> แล้วกด Yes ให้สิทธิ์ Administrator<br>3. กลับมาที่หน้านี้แล้วกดรีเฟรช</div>',
+            confirmButtonText: 'รีเฟรชหน้า'
+          }).then(function() { location.reload(); });
+        }).withFailureHandler(fail).stopServer(window.currentUser.username);
+      });
+    };
+
     window.showSystemStatusModal = function() {
       if (!window.currentUser || window.normalizeUserRole(window.currentUser.role) !== 'admin') return;
       window.showLoadingOverlay('โหลดสถานะระบบ...');
@@ -4352,19 +4856,58 @@ document.addEventListener("DOMContentLoaded", function() {
 });
 // สร้างไฟล์ Excel ว่างๆ ให้ User โหลดไปกรอก
     // ค้นหาฟังก์ชันเดิมและแทนที่ด้วยโค้ดนี้
+window.templateDeptNames = function() {
+    return Array.from(document.querySelectorAll('#department option')).map(o => o.value ? o.textContent.trim() : '').filter(Boolean).join(', ');
+};
+
+window.writeTemplateFile = function(sheetName, header, sample, help, fileName) {
+    let wb = XLSX.utils.book_new();
+    let ws = XLSX.utils.aoa_to_sheet([header].concat(sample));
+    ws['!cols'] = header.map(h => ({ wch: Math.max(14, String(h).length + 2) }));
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
+    let hs = XLSX.utils.aoa_to_sheet([['คอลัมน์', 'วิธีกรอก']].concat(help));
+    hs['!cols'] = [{ wch: 36 }, { wch: 100 }];
+    XLSX.utils.book_append_sheet(wb, hs, 'คำอธิบาย');
+    XLSX.writeFile(wb, fileName);
+};
+
+window.TEMPLATE_REGIONS = 'กฟน.1-3, กฟฉ.1-3, กฟก.1-3, กฟต.1-3';
+window.TEMPLATE_METER_HELP = 'หลายมิเตอร์คั่นด้วย , (ใช้วันตัดรอบเดียวกัน)';
+window.TEMPLATE_CUT_HELP = 'กรอกวันที่ตัดรอบเป็นตัวเลข ระบบคำนวณวันส่งหน่วย = วันถัดไป เช่น 30 และ 31 → ส่งวันที่ 1 · 27 และ 28 → ส่งก่อนสิ้นเดือน 2 วัน · ว่างทั้งสองช่อง = ส่งวันที่ 1';
+window.TEMPLATE_SITE_COLS = ['เลขบัญชีผู้ใช้ไฟ', 'ที่อยู่', 'วันที่ให้บริการ (ตัวอย่าง 1/2/69)', 'วันตัดรอบ (เดือน 30 วัน)', 'วันตัดรอบ (เดือน 31 วัน)', 'เลขมิเตอร์', 'ผู้ตรวจ', 'ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ', 'ขนาดติดตั้ง (kWp) ตามติดตั้งจริง', 'พื้นที่', 'พิกัด (Lat, Lng)', 'ระยะทดลอง (ใช่/ไม่)', 'หมายเหตุ'];
+window.TEMPLATE_SITE_SAMPLE = ['20001234567', '1 ถ.ตัวอย่าง ต.ตัวอย่าง อ.เมือง จ.ตัวอย่าง', '1/2/69', '30', '31', 'WP000001', 'นายสมชาย', '15.5', '15.2', 'กฟน.1', '13.7563, 100.5018', 'ไม่', ''];
+window.templateSiteHelp = function() {
+    return [['เลขบัญชีผู้ใช้ไฟ', 'ตัวเลข'], ['ที่อยู่', 'ที่อยู่สถานที่ติดตั้ง'],
+        ['วันที่ให้บริการ', 'วัน/เดือน/ปี พ.ศ. เช่น 1/2/69 หรือ 1/2/2569'],
+        ['วันตัดรอบ (2 ช่อง)', window.TEMPLATE_CUT_HELP],
+        ['เลขมิเตอร์', window.TEMPLATE_METER_HELP],
+        ['ขนาดติดตั้ง (kWp)', 'ตัวเลข'], ['พื้นที่', 'เลือกจาก: ' + window.TEMPLATE_REGIONS],
+        ['พิกัด (Lat, Lng)', 'เช่น 13.7563, 100.5018'], ['ระยะทดลอง', 'ใช่ หรือ ไม่']];
+};
+
 window.downloadTemplate = function() {
     if (!window.requireExportAuth()) return;
-    let ws_data = [
-        // บรรทัดแรก: หัวคอลัมน์ (เปลี่ยนคำอธิบายวันที่)
-        ['ชื่อสาขา', 'kWp ตามเสนอ', 'kWp ติดตั้งจริง', 'พื้นที่', 'วันที่เริ่ม (เช่น 1/4/2568)', 'เลขมิเตอร์ เช่น M01(1) หรือ M02(-2)', 'ผู้ตรวจ', 'พิกัด (Lat, Lng)'],
-        
-        // บรรทัดที่สอง: ข้อมูลตัวอย่าง (เปลี่ยนวันที่เป็นแบบ พ.ศ.)
-        ['(ตัวอย่าง) สาขากรุงเทพ', '15.5', '15.2', 'กฟน.1', '1/4/2568', 'M-01(1), M-02(-3)', 'นายสมชาย', '13.7563, 100.5018']
-    ];
-    let ws = XLSX.utils.aoa_to_sheet(ws_data);
-    let wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Sites");
-    XLSX.writeFile(wb, "Template_Nationwide.xlsx");
+    window.writeTemplateFile('Sites',
+        ['ชื่อโครงการเต็ม (สาขา/สถานที่)', 'ชื่อโครงการย่อ', 'ชื่อแผนก', 'เฟส', 'กลุ่มดูแล'].concat(window.TEMPLATE_SITE_COLS),
+        [['(ตัวอย่าง ลบแถวนี้) กปภ.สาขากรุงเทพ – โรงกรองน้ำ', 'กรุงเทพ', '', '', 'ทีมภาคกลาง'].concat(window.TEMPLATE_SITE_SAMPLE)],
+        [['ชื่อโครงการเต็ม', 'จำเป็น · หนึ่งแถวต่อหนึ่งสถานที่'], ['ชื่อโครงการย่อ', 'ชื่อสั้นไว้แสดงในปฏิทินและรายการ'],
+         ['ชื่อแผนก', 'ว่าง = ใช้แผนกในฟอร์ม · ชื่อในระบบ: ' + window.templateDeptNames()],
+         ['เฟส', 'ว่าง = ใช้เฟสในฟอร์ม'],
+         ['กลุ่มดูแล', 'ตั้งชื่อกลุ่มเองได้ ชื่อเหมือนกันอยู่กลุ่มเดียวกัน · ว่าง = จัดตามเขต'],
+         ['ผู้ตรวจ', 'ว่าง = ใช้ผู้ตรวจหลักในฟอร์ม']].concat(window.templateSiteHelp(),
+         [['กรอกในฟอร์ม (ไม่ต้องใส่ในไฟล์)', 'ชื่อบริษัท, ชื่อโครงการหลัก, ระยะสัญญา, จำนวนงวด, ความถี่บำรุงรักษา, เลขที่สัญญา, ไฟล์แนบ']]),
+        'Template_Nationwide.xlsx');
+};
+
+window.downloadBulkTemplate = function() {
+    if (!window.requireExportAuth()) return;
+    window.writeTemplateFile('Projects',
+        ['ชื่อบริษัท', 'ชื่อโครงการเต็ม', 'ชื่อโครงการย่อ', 'ชื่อแผนก'].concat(window.TEMPLATE_SITE_COLS, ['ระยะเวลาสัญญา (ปี)', 'ความถี่ (เดือน/ครั้ง)', 'เลขที่สัญญา PEA-Vendor', 'เลขที่สัญญา PEA-Owner']),
+        [['(ตัวอย่าง ลบแถวนี้) บริษัท ตัวอย่าง จำกัด', 'โครงการ หลังคา ตัวอย่าง', 'ตัวอย่าง', ''].concat(window.TEMPLATE_SITE_SAMPLE, ['20', '6', '', ''])],
+        [['ชื่อบริษัท', 'จำเป็น'], ['ชื่อโครงการเต็ม', 'จำเป็น'], ['ชื่อโครงการย่อ', 'ชื่อสั้นไว้แสดงในปฏิทินและรายการ'],
+         ['ชื่อแผนก', 'ชื่อในระบบ: ' + window.templateDeptNames()], ['ผู้ตรวจ', 'ชื่อผู้ตรวจ']].concat(window.templateSiteHelp(),
+         [['ระยะเวลาสัญญา (ปี)', 'ว่าง = 20'], ['ความถี่ (เดือน/ครั้ง)', 'ว่าง = 6'], ['ไฟล์แนบ', 'เพิ่มภายหลังในหน้ารายละเอียดโครงการ']]),
+        'Template_New_Projects.xlsx');
 };
 
     // อ่านไฟล์ Excel แล้วเสกช่องกรอกลง UI
@@ -4385,18 +4928,22 @@ window.downloadTemplate = function() {
                 let firstSheetName = workbook.SheetNames[0];
                 let worksheet = workbook.Sheets[firstSheetName];
                 
-                // แปลงข้อมูลเป็น JSON
-                let json = XLSX.utils.sheet_to_json(worksheet, {raw: false});
-                
-                let container = document.getElementById('sitesContainerAdd');
-                container.innerHTML = ''; // ล้างของเก่าทิ้ง
-                
-                json.forEach(row => {
-                    window.addSiteRow('sitesContainerAdd', row);
-                });
+                // แปลงข้อมูลเป็น JSON พร้อมตรวจวันที่ วันตัดรอบ และแผนก
+                let parsed = window.readImportRows(worksheet);
+                if (parsed.errors.length) { Swal.close(); window.showImportErrors(parsed.errors); e.target.value = ''; return; }
+                let json = parsed.rows;
                 
                 Swal.close();
-                window.showToast(`นำเข้าสำเร็จ ${json.length} สาขา`);
+                const val = id => (document.getElementById(id).value || '').trim();
+                window.reviewImport(json, { nw: true, company: val('company'), main: val('mainPNameAdd'), phase: val('pPhase'), exported: window.readExportedIds(workbook) }, rows => {
+                    let container = document.getElementById('sitesContainerAdd');
+                    container.innerHTML = ''; // ล้างของเก่าทิ้ง
+                    rows.forEach(row => {
+                        window.addSiteRow('sitesContainerAdd', row);
+                        if (row._forceNew) container.lastElementChild.dataset.forceNew = '1';
+                    });
+                    window.showToast(`เพิ่มลงฟอร์มแล้ว ${rows.length} สาขา ตรวจแล้วกดบันทึก`);
+                });
             } catch(error) {
                 Swal.fire('ข้อผิดพลาด', 'รูปแบบไฟล์ไม่ถูกต้อง', 'error');
             }
@@ -4623,18 +5170,6 @@ window.showBulkAddModal = function() {
     window.showModal('bulkAddModal');
 };
 
-window.downloadBulkTemplate = function() {
-    if (!window.requireExportAuth()) return;
-    let ws_data = [
-        ['ชื่อบริษัท', 'ชื่อโครงการ', 'แผนก', 'ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ', 'ขนาดติดตั้ง (kWp) ตามติดตั้งจริง', 'พื้นที่', 'วันที่เริ่มสัญญา (วว/ดด/ปปปป)', 'ระยะเวลาสัญญา (ปี)', 'ความถี่ (เดือน/ครั้ง)', 'พิกัด (Lat, Lng)', 'หมายเหตุ'],
-        ['บริษัท ตัวอย่าง จำกัด', 'โครงการ หลังคา กฟภ', 'ผธท.1', '15.5', '15.2', 'กฟน.1', '01/04/2568', '20', '6', '13.7563, 100.5018', '']
-    ];
-    let ws = XLSX.utils.aoa_to_sheet(ws_data);
-    let wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "Projects");
-    XLSX.writeFile(wb, "Template_New_Projects.xlsx");
-};
-
 window.exportAllDataExcel = function() {
     if (!window.requireExportAuth()) return;
     if (typeof XLSX === 'undefined') {
@@ -4680,6 +5215,9 @@ window.exportAllDataExcel = function() {
             'ID': p.ID || p.id || '',
             'ชื่อบริษัท': p.Company || p.company || '',
             'ชื่อโครงการ': p.ProjectName || p.projectName || '',
+            'ชื่อโครงการย่อ': p.ShortName || p.shortName || '',
+            'เลขบัญชีผู้ใช้ไฟ': p.AccountNo || '',
+            'ที่อยู่': p.Address || '',
             'ชื่อโครงการหลัก': p.MainProjectName || p.mainProjectName || '',
             'เฟส': p.Phase || p.phase || '',
             'ประเภท': p.ProjectType || p.projectType || '',
@@ -4719,11 +5257,85 @@ window.exportAllDataExcel = function() {
     window.showToast('ส่งออก ' + projectRows.length + ' โครงการ · ' + maintRows.length + ' รายการบำรุงรักษา · ' + statusRows.length + ' สถานะ');
 };
 
+// บันทึกแถวที่เป็นโครงการใหม่จากไฟล์
+window.saveImportedNewRows = function(json) {
+    window.showLoadingOverlay('กำลังบันทึกโครงการใหม่...');
+    let projectsArray = [];
+    let invalidRows = 0;
+    json.forEach(row => {
+        if (!row['ชื่อบริษัท'] || String(row['ชื่อบริษัท']).trim() === '' || String(row['ชื่อบริษัท']).indexOf('(ตัวอย่าง') === 0) { invalidRows++; return; }
+        let sDate = row._date || '';
+        let fullName = String(row['ชื่อโครงการเต็ม'] || row['ชื่อโครงการ'] || '');
+        let shortName = String(row['ชื่อโครงการย่อ'] || '').trim();
+        let durY = parseFloat(row['ระยะเวลาสัญญา (ปี)']) || 20;
+        let freqStr = String(row['ความถี่ (เดือน/ครั้ง)'] || '6');
+        let freqText = window.impFreq(freqStr) === '6' ? '2 ครั้ง/ปี' : freqStr;
+        let cycleCount = parseInt(row['จำนวนงวด (เดือน)'], 10) || Math.round(durY * 12);
+        
+        let locParts = String(row['พิกัด (Lat, Lng)'] || '').split(',');
+
+        let meterList = row._meters;
+        let trial = window.isYesText(row['ระยะทดลอง (ใช่/ไม่)']);
+        let phase = String(row['เฟส'] || '').trim();
+        let pType = phase || /ทั่วประเทศ|nationwide/i.test(row['ประเภท'] || '') ? 'nationwide' : 'single';
+        let mainName = String(row['ชื่อโครงการหลัก'] || row['ชื่อบริษัท'] || '').trim();
+
+        // สร้าง Object สำหรับส่งเข้า Backend (หนึ่งแถวต่อมิเตอร์ เหมือนการเพิ่มทั่วประเทศ)
+        meterList.forEach((mt, mi) => projectsArray.push({
+            projectType: pType, ProjectType: pType,
+            CareGroup: String(row['กลุ่มดูแล'] || ''),
+            company: String(row['ชื่อบริษัท'] || ''), Company: String(row['ชื่อบริษัท'] || ''),
+            projectName: fullName, ProjectName: fullName,
+            shortName: shortName, ShortName: shortName,
+            AccountNo: String(row['เลขบัญชีผู้ใช้ไฟ'] || ''), Address: String(row['ที่อยู่'] || ''),
+            mainProjectName: mainName, MainProjectName: mainName,
+            department: row._dept, Department: row._dept,
+            kWp: String(row['ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ'] || row['ขนาดติดตั้ง (kWp)'] || ''),
+            kWpActual: String(row['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || ''),
+            actualKwp: String(row['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || ''),
+            peaRegion: String(row['พื้นที่'] || ''), PEARegion: String(row['พื้นที่'] || ''),
+            startDate: sDate, StartDate: sDate,
+            durationYear: durY, DurationYears: durY,
+            durationCycle: cycleCount, DurationCycles: cycleCount,
+            maintFreq: freqText, MaintFreq: freqText,
+            lat: locParts[0] ? locParts[0].trim() : '', Lat: locParts[0] ? locParts[0].trim() : '', 
+            lng: locParts[1] ? locParts[1].trim() : '', Lng: locParts[1] ? locParts[1].trim() : '',
+            inspector: String(row['ผู้ตรวจ'] || ''), DefaultInspector: String(row['ผู้ตรวจ'] || ''), phase: phase, Phase: phase,
+            vendorContract: String(row['เลขที่สัญญา PEA-Vendor'] || ''), VendorContract: String(row['เลขที่สัญญา PEA-Vendor'] || ''),
+            ownerContract: String(row['เลขที่สัญญา PEA-Owner'] || ''), OwnerContract: String(row['เลขที่สัญญา PEA-Owner'] || ''),
+            trialPeriod: trial, TrialPeriod: trial,
+            remarks: String(row['หมายเหตุ'] || row['Remarks'] || row['remarks'] || '').substring(0, 2000),
+            Remarks: String(row['หมายเหตุ'] || row['Remarks'] || row['remarks'] || '').substring(0, 2000),
+            userName: window.currentUser.username,
+            MeterNo: mt.meterNo, RuleType: mt.ruleType, RuleValue: mt.ruleValue,
+            meters: meterList, MeterDetails: mi === 0 ? meterList : [],
+            projectFiles: [], ProjectFiles: '[]'
+        }));
+    });
+
+    if (projectsArray.length === 0) {
+        Swal.close();
+        return Swal.fire('ข้อผิดพลาด', 'ไม่พบข้อมูลที่ถูกต้องในไฟล์ (ตรวจสอบว่าคอลัมน์ "ชื่อบริษัท" ไม่ว่าง)', 'error');
+    }
+
+    // ส่งข้อมูลเป็น Array ไปบันทึกรวดเดียว
+    google.script.run.withSuccessHandler((res) => {
+        Swal.close();
+        if(res && res.status === 'error') return Swal.fire('Error', res.message, 'error');
+        window.showToast(`เพิ่มสำเร็จ ${json.length - invalidRows} โครงการ${invalidRows > 0 ? ' (ข้าม ' + invalidRows + ' แถว)' : ''}`);
+        window.closeModal('bulkAddModal');
+        window.fetchData();
+    }).withFailureHandler((err) => {
+        Swal.close();
+        Swal.fire('Error', (err && err.message) ? err.message : 'อัปโหลดล้มเหลว', 'error');
+    }).saveProjectBulk(projectsArray);
+};
+
 window.processBulkExcel = function() {
     let fileInput = document.getElementById('bulkExcelFile');
     if(!fileInput || !fileInput.files || fileInput.files.length === 0) return Swal.fire('แจ้งเตือน', 'กรุณาเลือกไฟล์ Excel ก่อนครับ', 'warning');
     
-    window.showLoadingOverlay('กำลังอ่านและบันทึกข้อมูลเข้าฐานข้อมูล...');
+    window.showLoadingOverlay('กำลังอ่านไฟล์และเทียบกับข้อมูลเดิม...');
     if (typeof XLSX === 'undefined') {
       Swal.close();
       return Swal.fire('ข้อผิดพลาด', 'ไลบรารี Excel ยังโหลดไม่เสร็จ กรุณาลองใหม่ในอีกสักครู่', 'error');
@@ -4734,66 +5346,14 @@ window.processBulkExcel = function() {
             let data = e.target.result;
             // ใช้ array buffer แทน binary string ที่ deprecated
             let workbook = XLSX.read(data, {type: 'array'});
-            let json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+            let parsed = window.readImportRows(workbook.Sheets[workbook.SheetNames[0]]);
+            if (parsed.errors.length) { Swal.close(); return window.showImportErrors(parsed.errors); }
+            let json = parsed.rows;
             
             if(!json || json.length === 0) { Swal.close(); return Swal.fire('ผิดพลาด', 'ไม่พบข้อมูลในไฟล์ Excel', 'error'); }
 
-            let projectsArray = [];
-            let invalidRows = 0;
-            json.forEach(row => {
-                if (!row['ชื่อบริษัท'] || String(row['ชื่อบริษัท']).trim() === '') { invalidRows++; return; }
-                let sDate = row['วันที่เริ่มสัญญา (วว/ดด/ปปปป)'] ? window.formatForDateInput(row['วันที่เริ่มสัญญา (วว/ดด/ปปปป)']) : '';
-                let durY = parseFloat(row['ระยะเวลาสัญญา (ปี)']) || 20;
-                let freqStr = String(row['ความถี่ (เดือน/ครั้ง)'] || '6');
-                let freqText = (freqStr == '6') ? '2 ครั้ง/ปี' : freqStr;
-                let cycleCount = Math.round(durY * 12);
-                
-                let locParts = String(row['พิกัด (Lat, Lng)'] || '').split(',');
-
-                // สร้าง Object สำหรับส่งเข้า Backend (โครงสร้างเหมือนโครงการเดี่ยว)
-                projectsArray.push({
-                    projectType: 'single', ProjectType: 'single',
-                    company: String(row['ชื่อบริษัท'] || ''), Company: String(row['ชื่อบริษัท'] || ''),
-                    projectName: String(row['ชื่อโครงการ'] || ''), ProjectName: String(row['ชื่อโครงการ'] || ''),
-                    mainProjectName: String(row['ชื่อบริษัท'] || ''), MainProjectName: String(row['ชื่อบริษัท'] || ''),
-                    department: String(row['แผนก'] || ''), Department: String(row['แผนก'] || ''),
-                    kWp: String(row['ขนาดติดตั้ง (kWp) ตามเล่มข้อเสนอ'] || row['ขนาดติดตั้ง (kWp)'] || ''),
-                    kWpActual: String(row['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || ''),
-                    actualKwp: String(row['ขนาดติดตั้ง (kWp) ตามติดตั้งจริง'] || ''),
-                    peaRegion: String(row['พื้นที่'] || ''), PEARegion: String(row['พื้นที่'] || ''),
-                    startDate: sDate, StartDate: sDate,
-                    durationYear: durY, DurationYears: durY,
-                    durationCycle: cycleCount, DurationCycles: cycleCount,
-                    maintFreq: freqText, MaintFreq: freqText,
-                    lat: locParts[0] ? locParts[0].trim() : '', Lat: locParts[0] ? locParts[0].trim() : '', 
-                    lng: locParts[1] ? locParts[1].trim() : '', Lng: locParts[1] ? locParts[1].trim() : '',
-                    inspector: '', DefaultInspector: '', phase: '', Phase: '',
-                    vendorContract: '', ownerContract: '', VendorContract: '', OwnerContract: '',
-                    remarks: String(row['หมายเหตุ'] || row['Remarks'] || row['remarks'] || '').substring(0, 2000),
-                    Remarks: String(row['หมายเหตุ'] || row['Remarks'] || row['remarks'] || '').substring(0, 2000),
-                    userName: window.currentUser.username,
-                    meters: [{meterNo: '', ruleType: 'first_day', ruleValue: 0}], 
-                    MeterDetails: [{meterNo: '', ruleType: 'first_day', ruleValue: 0}],
-                    projectFiles: [], ProjectFiles: '[]'
-                });
-            });
-
-            if (projectsArray.length === 0) {
-                Swal.close();
-                return Swal.fire('ข้อผิดพลาด', 'ไม่พบข้อมูลที่ถูกต้องในไฟล์ (ตรวจสอบว่าคอลัมน์ "ชื่อบริษัท" ไม่ว่าง)', 'error');
-            }
-
-            // ส่งข้อมูลเป็น Array ไปบันทึกรวดเดียว
-            google.script.run.withSuccessHandler((res) => {
-                Swal.close();
-                if(res && res.status === 'error') return Swal.fire('Error', res.message, 'error');
-                window.showToast(`เพิ่มสำเร็จ ${projectsArray.length} โครงการ${invalidRows > 0 ? ' (ข้าม ' + invalidRows + ' แถว)' : ''}`);
-                window.closeModal('bulkAddModal');
-                window.fetchData();
-            }).withFailureHandler((err) => {
-                Swal.close();
-                Swal.fire('Error', (err && err.message) ? err.message : 'อัปโหลดล้มเหลว', 'error');
-            }).saveProjectBulk(projectsArray);
+            Swal.close();
+            window.reviewImport(json, { exported: window.readExportedIds(workbook) }, window.saveImportedNewRows);
         } catch(error) {
             console.error(error);
             Swal.close();

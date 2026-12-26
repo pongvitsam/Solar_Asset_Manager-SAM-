@@ -11,8 +11,26 @@ use std::path::Path;
 pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
     match method {
         "getSystemStatus" => Some(get_system_status(ctx, &arg_str(args, 0))),
+        "stopServer" => Some(stop_server(ctx, &arg_str(args, 0))),
         _ => None,
     }
+}
+
+/// หยุดเซิร์ฟเวอร์ (admin) — service รายงาน Stopped ด้วยรหัส 0 จึงไม่ถูก Windows เปิดกลับเอง
+fn stop_server(ctx: &Ctx, user_name: &str) -> Res {
+    let conn = ctx.db()?;
+    if let Err(d) = crate::auth::require_admin_user(ctx, &conn, user_name)? {
+        return Ok(d);
+    }
+    crate::auth::log_action(&conn, "หยุดเซิร์ฟเวอร์", "ผู้ดูแลระบบสั่งหยุดเซิร์ฟเวอร์จากหน้าเว็บ", user_name);
+    // หน่วงเล็กน้อยให้คำตอบนี้ถึงเบราว์เซอร์ก่อน
+    std::thread::spawn(|| {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        crate::STOP_REQUEST.notify_one();
+    });
+    let folder = ctx.app.cfg.data_dir.to_string_lossy().to_string();
+    let exe = std::env::current_exe().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+    Ok(json!({"status":"success","folder":folder,"exe":exe}))
 }
 
 /// Go: dirSizeBytes

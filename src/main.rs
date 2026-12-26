@@ -137,6 +137,9 @@ fn main() -> anyhow::Result<()> {
     tokio::runtime::Runtime::new()?.block_on(serve(app, shutdown_signal()))
 }
 
+/// ผู้ดูแลระบบสั่งหยุดเซิร์ฟเวอร์จากหน้าเว็บ
+pub static STOP_REQUEST: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
 pub async fn shutdown_signal() {
     let _ = tokio::signal::ctrl_c().await;
     log::info!("shutting down...");
@@ -176,7 +179,19 @@ pub async fn serve(app: Arc<state::App>, shutdown: impl std::future::Future<Outp
     } else {
         log::info!("SAM v{} listening on http://{}", config::APP_VERSION, addr);
     }
+    let shutdown = async move {
+        tokio::select! {
+            _ = shutdown => {}
+            _ = STOP_REQUEST.notified() => log::info!("stop requested by admin"),
+        }
+    };
     axum::serve(listener, router).with_graceful_shutdown(shutdown).await?;
+    // รวมข้อมูลใน -wal ลง data.sqlite ให้ครบ เพื่อคัดลอกไฟล์ได้ทันที
+    if let Ok(c) = app.pool.get() {
+        if let Err(e) = c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE)") {
+            log::warn!("checkpoint: {}", e);
+        }
+    }
     log::info!("server stopped");
     Ok(())
 }
