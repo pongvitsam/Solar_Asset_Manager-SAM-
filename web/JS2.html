@@ -1863,7 +1863,7 @@ window.calcDuration = function(m, s) {
       if (a) a.classList.toggle('hidden', !(readOnly && canEdit));
       if (d) d.classList.toggle('hidden', !(readOnly && canDel));
    };
-   window.detailSwitchToEdit = function() { window.setDetailModalReadOnly(false); };
+   window.detailSwitchToEdit = function() { window.setDetailModalReadOnly(false); window.refreshDetailCtxFiles(); };
    window.detailDeleteProject = function() {
       var pid = (document.getElementById('eProjId') || {}).value || '';
       if (!pid) return;
@@ -4055,7 +4055,7 @@ window.handleEditProject = async function(e) {
         let phaseLabel = (p.Phase || p.phase) ? '<p class="text-[10px] text-slate-500 mt-1">' + window.esc(p.Phase || p.phase) + '</p>' : '';
         let regionLabel = pRegion ? '<p class="text-[10px] text-slate-400">' + window.esc(pRegion) + '</p>' : '';
         let aerialBtn = '<div class="mt-2"><button type="button" onclick="window.openMapAerialView(' + pLat + ',' + pLng + ',' + JSON.stringify(projTitle) + '); if(map) map.closePopup();" class="text-xs bg-sky-100 text-sky-800 dark:bg-sky-900/40 dark:text-sky-200 px-4 py-2 rounded-xl w-full font-bold shadow-sm"><i class="fa-solid fa-satellite mr-1"></i> ภาพมุมสูง</button></div>';
-        let detailBtn = window.checkAccess(pDept) ? '<div class="mt-2 text-center"><button onclick="window.openDetail(\'' + String(p.ID).replace(/'/g, "\\'") + '\'); map.closePopup();" class="text-xs bg-royal-100 text-royal-700 px-4 py-2 rounded-xl w-full font-bold shadow-sm">ดูข้อมูล</button></div>' : '';
+        let detailBtn = window.checkAccess(pDept) ? '<div class="mt-2 text-center"><button onclick="window.openDetailView(\'' + String(p.ID).replace(/'/g, "\\'") + '\'); map.closePopup();" class="text-xs bg-royal-100 text-royal-700 px-4 py-2 rounded-xl w-full font-bold shadow-sm">ดูข้อมูล</button></div>' : '';
         marker.bindPopup('<div class="text-sm font-sans p-1"><h4 class="font-bold text-royal-700 uppercase mb-1">' + window.withTrialSuffixHtml(p.Company || p.company, p) + '</h4><p class="text-xs text-slate-600 font-medium">' + window.withTrialSuffixHtml(p.ProjectName || p.projectName, p) + '</p>' + phaseLabel + regionLabel + aerialBtn + detailBtn + '</div>');
         marker.bindTooltip('คลิกดูข้อมูล · ดับเบิลคลิกดูภาพมุมสูง', { direction: 'top', offset: [0, -10] });
         marker.on('dblclick', function(e) {
@@ -4540,7 +4540,46 @@ window.handleEditProject = async function(e) {
         } catch (e) { destInp.value = ''; }
       }
       if (typeof window.loadAutoBackupSettings === 'function') window.loadAutoBackupSettings();
+      window.loadBackupFileList();
       window.showModal('backupModal');
+    };
+
+    /** ดาวน์โหลดไฟล์สำรองจากเซิร์ฟเวอร์ลงเครื่องผู้ใช้ */
+    window.downloadBackupFile = function(file, folder) {
+      var u = window.currentUser || {};
+      var a = document.createElement('a');
+      a.href = '/backup/download?file=' + encodeURIComponent(file) + '&folder=' + encodeURIComponent(folder || '') +
+        '&userName=' + encodeURIComponent(u.username || '') + '&token=' + encodeURIComponent(u.token || '');
+      a.download = file;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    };
+
+    window.backupDateText = function(ts) {
+      var d = ts ? new Date(ts) : null;
+      return d && !isNaN(d) ? d.toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '-';
+    };
+
+    window.loadBackupFileList = function() {
+      var box = document.getElementById('backupFileList');
+      if (!box || !window.currentUser) return;
+      box.textContent = 'กำลังโหลด...';
+      var fail = function(res) { box.textContent = window.rpcResultMessage(res, 'โหลดรายการไม่สำเร็จ'); };
+      google.script.run.withSuccessHandler(function(res) {
+        if (!res || res.status !== 'success') return fail(res);
+        if (!res.items.length) { box.textContent = 'ยังไม่มีไฟล์สำรอง'; return; }
+        box.innerHTML = '';
+        res.items.forEach(function(f) {
+          var row = document.createElement('div');
+          row.className = 'flex justify-between items-center gap-3 mb-2';
+          row.innerHTML = '<span><span class="block text-xs font-mono break-all">' + window.esc(f.file) + '</span>' +
+            '<span class="text-xs text-slate-500">' + window.esc(window.backupDateText(f.modified) + ' · ' + window.formatFileSize(f.size)) + '</span></span>' +
+            '<button type="button" class="text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline">ดาวน์โหลด</button>';
+          row.querySelector('button').onclick = function() { window.downloadBackupFile(f.file, res.folder); };
+          box.appendChild(row);
+        });
+      }).withFailureHandler(fail).listBackups(window.currentUser.username, '');
     };
 
     window.openLastBackupFolder = function() {
@@ -4585,17 +4624,14 @@ window.handleEditProject = async function(e) {
             if (res.url) localStorage.setItem('peaBackupLastFolder', res.url);
           } catch (e) {}
           window.closeModal('backupModal');
-          var detail = res.message || res.file || res.path || '';
+          window.downloadBackupFile(res.file, res.folder);
           Swal.fire({
             title: 'สำรองสำเร็จ',
-            html: '<p class="text-sm">' + window.esc(detail) + '</p>' +
-              (res.path ? '<p class="text-xs text-slate-500 mt-2 font-mono break-all">' + window.esc(res.path) + '</p>' : ''),
+            html: '<p class="text-sm">' + window.esc(res.message || '') + '</p>' +
+              '<p class="text-sm mt-2">กำลังดาวน์โหลดลงเครื่องนี้: <b class="break-all">' + window.esc(res.file || '') + '</b></p>' +
+              '<p class="text-xs text-slate-500 mt-2">ไฟล์มีข้อมูลทั้งระบบรวมบัญชีผู้ใช้ ควรเก็บในที่ปลอดภัย</p>',
             icon: 'success',
-            showCancelButton: true,
-            confirmButtonText: 'เปิดโฟลเดอร์',
-            cancelButtonText: 'ปิด'
-          }).then(function(r) {
-            if (r.isConfirmed) window.openLastBackupFolder();
+            confirmButtonText: 'ปิด'
           });
         } else {
           Swal.fire('Error', window.rpcResultMessage(res, 'สำรองไม่สำเร็จ'), 'error');
@@ -4616,76 +4652,78 @@ window.handleEditProject = async function(e) {
       if (inp) inp.click();
     };
 
+    /** ส่งไฟล์ฐานข้อมูลไป /backup/inspect (ตรวจ ไม่เขียน) หรือ /backup/restore (ใช้จริง) */
+    window.postBackupFile = function(path, file) {
+      var u = window.currentUser || {};
+      var fd = new FormData();
+      fd.append('userName', u.username || '');
+      fd.append('file', file);
+      return fetch(path, {
+        method: 'POST',
+        headers: { 'X-Session-Token': u.token || '', 'X-Session-User': encodeURIComponent(u.username || '') },
+        body: fd
+      }).then(function(r) { return r.json(); }).then(function(res) {
+        if (!res || res.status !== 'success') throw new Error((res && res.message) || 'ทำรายการไม่สำเร็จ');
+        return res;
+      });
+    };
+
+    /** ตารางเทียบข้อมูลในไฟล์กับข้อมูลในระบบ */
+    window.backupCompareHtml = function(res) {
+      var c = res.current, f = res.file;
+      var older = c.lastChange && (!f.lastChange || new Date(f.lastChange) < new Date(c.lastChange));
+      var cell = function(v, bold) { return '<td style="padding:3px 8px;text-align:right' + (bold ? ';font-weight:700' : '') + '">' + window.esc(String(v)) + '</td>'; };
+      var row = function(label, a, b) { return '<tr><td style="padding:3px 8px;text-align:left">' + label + '</td>' + cell(a) + cell(b, a !== b) + '</tr>'; };
+      var rows = [['โครงการ', 'projects'], ['บำรุงรักษา', 'maintenance'], ['สถานะรายงวด', 'statuses'], ['ใบอนุญาต', 'licenses'],
+        ['เหตุการณ์', 'incidents'], ['รายการไฟล์แนบ', 'files'], ['ผู้ใช้', 'users']];
+      return '<table class="text-sm" style="width:100%"><thead><tr><th></th><th style="padding:3px 8px;text-align:right">ในระบบ</th><th style="padding:3px 8px;text-align:right">ในไฟล์</th></tr></thead><tbody>' +
+        rows.map(function(r) { return row(r[0], c[r[1]], f[r[1]]); }).join('') +
+        row('แก้ไขล่าสุด', window.backupDateText(c.lastChange), window.backupDateText(f.lastChange)) + '</tbody></table>' +
+        (older ? '<p class="text-sm text-rose-500 font-bold mt-3">ไฟล์นี้เก่ากว่าข้อมูลในระบบ ข้อมูลที่บันทึกหลังจากนั้นจะหายไป</p>' : '') +
+        '<p class="text-xs text-slate-500 mt-3">ข้อมูลในระบบจะถูกแทนที่ด้วยไฟล์นี้ทั้งหมด รวมบัญชีผู้ใช้และรหัสผ่าน (ไม่ใช่การรวมข้อมูล) อาจต้องเข้าสู่ระบบใหม่<br>' +
+        (res.hasUploads ? 'ไฟล์แนบใน uploads จะถูกแทนที่ด้วย' : 'ไฟล์นี้ไม่มีไฟล์แนบ ไฟล์แนบเดิมบนเซิร์ฟเวอร์คงไว้') +
+        '<br>ระบบจะสำรองข้อมูลปัจจุบันให้ก่อนแทนที่</p>';
+    };
+
     window.handleRestoreBackupFile = function(e) {
       var file = e.target && e.target.files && e.target.files[0];
-      if (e.target) e.target.value = '';
       if (!file) return;
+      if (e.target) e.target.value = '';
       if (!window.currentUser || window.normalizeUserRole(window.currentUser.role) !== 'admin') return;
-      var isLocal = window.supportsLocalBackup();
-      Swal.fire({
-        title: 'ยืนยันกู้คืนข้อมูล?',
-        html: 'ไฟล์ <b>' + window.esc(file.name) + '</b> จะแทนที่ข้อมูลปัจจุบัน' +
-          (isLocal ? '<br><span class="text-xs text-slate-500">Local: แทนที่ data.sqlite + uploads</span>' : '<br><span class="text-xs text-slate-500">GAS: นำเข้าจาก JSON backup</span>'),
-        icon: 'warning',
-        showCancelButton: true,
-        confirmButtonColor: '#c9a227',
-        confirmButtonText: 'กู้คืน',
-        cancelButtonText: 'ยกเลิก'
-      }).then(function(r) {
-        if (!r.isConfirmed) return;
-        window.showLoadingOverlay('กำลังกู้คืนข้อมูล...');
-        if (isLocal) {
-          var fd = new FormData();
-          fd.append('file', file);
-          fd.append('userName', window.currentUser.username);
-          fd.append('sessionToken', (window.currentUser && window.currentUser.token) || '');
-          fetch('/backup/restore', {
-            method: 'POST',
-            headers: {
-              'X-Session-Token': (window.currentUser && window.currentUser.token) || '',
-              'X-Session-User': encodeURIComponent((window.currentUser && window.currentUser.username) || '')
-            },
-            body: fd
-          })
-            .then(function(res) { return res.json(); })
-            .then(function(res) {
-              Swal.close();
-              if (res && res.status === 'success') {
-                Swal.fire('กู้คืนสำเร็จ', (res.message || '') + ' — กำลังโหลดข้อมูลใหม่', 'success').then(function() {
-                  window.location.reload();
-                });
-              } else {
-                Swal.fire('Error', (res && res.message) || 'กู้คืนไม่สำเร็จ', 'error');
-              }
-            })
-            .catch(function(err) {
-              Swal.close();
-              Swal.fire('Error', (err && err.message) || 'เชื่อมต่อไม่สำเร็จ', 'error');
-            });
-          return;
-        }
-        var reader = new FileReader();
-        reader.onload = function() {
-          google.script.run.withSuccessHandler(function(res) {
+      if (file.size > 510 * 1024 * 1024) {
+        Swal.fire('ไฟล์ใหญ่เกินไป', 'อัปโหลดได้ไม่เกิน 510 MB ให้ใช้ไฟล์สำรองแบบ "เฉพาะข้อมูล"', 'error');
+        return;
+      }
+      var failed = function(err) {
+        Swal.close();
+        Swal.fire('ใช้ไฟล์นี้ไม่ได้', window.esc((err && err.message) || 'เชื่อมต่อไม่สำเร็จ'), 'error');
+      };
+      window.showLoadingOverlay('กำลังตรวจไฟล์...');
+      window.postBackupFile('/backup/inspect', file).then(function(info) {
+        Swal.close();
+        return Swal.fire({
+          title: 'อัปเดตข้อมูลจากไฟล์นี้?',
+          html: '<p class="text-sm mb-3 break-all"><b>' + window.esc(file.name) + '</b></p>' + window.backupCompareHtml(info),
+          icon: 'warning',
+          showCancelButton: true,
+          confirmButtonColor: '#c9a227',
+          confirmButtonText: 'แทนที่ข้อมูล',
+          cancelButtonText: 'ยกเลิก'
+        }).then(function(r) {
+          if (!r.isConfirmed) return;
+          window.showLoadingOverlay('กำลังสำรองข้อมูลเดิมและอัปเดต...');
+          return window.postBackupFile('/backup/restore', file).then(function(res) {
             Swal.close();
-            if (res && res.status === 'success') {
-              Swal.fire('กู้คืนสำเร็จ', res.message || 'กำลังโหลดข้อมูลใหม่', 'success').then(function() {
-                window.location.reload();
-              });
-            } else {
-              Swal.fire('Error', window.rpcResultMessage(res, 'กู้คืนไม่สำเร็จ'), 'error');
-            }
-          }).withFailureHandler(function(err) {
-            Swal.close();
-            Swal.fire('Error', window.rpcResultMessage(err, 'กู้คืนไม่สำเร็จ'), 'error');
-          }).restoreDatabaseBackup({ json: reader.result }, window.currentUser.username);
-        };
-        reader.onerror = function() {
-          Swal.close();
-          Swal.fire('Error', 'อ่านไฟล์ไม่สำเร็จ', 'error');
-        };
-        reader.readAsText(file);
-      });
+            return Swal.fire({
+              title: 'อัปเดตฐานข้อมูลสำเร็จ',
+              html: '<p class="text-sm">' + window.esc(res.message || '') + '</p>' +
+                '<p class="text-xs text-slate-500 mt-2 break-all">ข้อมูลเดิมเก็บไว้ที่ backups: ' + window.esc(res.previousBackup || '') + '</p>',
+              icon: 'success',
+              confirmButtonText: 'โหลดข้อมูลใหม่'
+            }).then(function() { window.location.reload(); });
+          });
+        });
+      }).catch(failed);
     };
 
     window.loadAutoBackupSettings = function() {

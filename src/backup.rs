@@ -421,6 +421,98 @@ fn copy_dir_tree(src: &Path, dst: &Path) -> R<()> {
     Ok(())
 }
 
+/// ตารางที่ฐานข้อมูลของ SAM ทุกรุ่นต้องมี (ใช้แยกไฟล์ของโปรแกรมอื่นออก)
+const REQUIRED_TABLES: [&str; 6] = ["projects", "departments", "maintenance", "statuses", "users", "settings"];
+
+/// Checks that an uploaded database (a temp copy) is a healthy SAM database with a usable admin account,
+/// then upgrades it to the current schema. Everything that can fail does so before live data is touched.
+fn check_incoming_db(path: &Path) -> R<Connection> {
+    let mut head = [0u8; 16];
+    let read = std::fs::File::open(path).and_then(|mut f| std::io::Read::read_exact(&mut f, &mut head));
+    if read.is_err() || &head != b"SQLite format 3\0" {
+        return Err("ไฟล์นี้ไม่ใช่ฐานข้อมูล SQLite".into());
+    }
+    let src = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| format!("เปิดไฟล์ฐานข้อมูลไม่ได้: {}", e))?;
+    let chk: String = src.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(|e| format!("ไฟล์ฐานข้อมูลไม่ถูกต้อง: {}", e))?;
+    if chk != "ok" {
+        return Err(format!("ไฟล์ฐานข้อมูลเสียหายหรือคัดลอกมาไม่ครบ: {}", chk).into());
+    }
+    let has_table = |t: &str| src.query_row("SELECT count(*) FROM sqlite_master WHERE type='table' AND name=?", params![t], |r| r.get::<_, i64>(0));
+    for t in REQUIRED_TABLES {
+        if has_table(t)? == 0 {
+            return Err(format!("ไฟล์นี้ไม่ใช่ฐานข้อมูลของ SAM (ไม่มีตาราง {})", t).into());
+        }
+    }
+    // SAM ไม่เคยใช้ trigger/view: ถ้ามีแปลว่าไฟล์ถูกแก้จากภายนอก และ trigger จะทำงานกับข้อมูลจริงได้
+    let code: i64 = src.query_row("SELECT count(*) FROM sqlite_master WHERE type IN ('trigger','view')", [], |r| r.get(0))?;
+    if code > 0 {
+        return Err("ไฟล์นี้มี trigger/view ที่ SAM ไม่ได้สร้าง จึงไม่รับไฟล์".into());
+    }
+    let roles: Vec<String> = src
+        .prepare("SELECT COALESCE(role,'') FROM users")?
+        .query_map([], |r| r.get::<_, String>(0))?
+        .collect::<Result<_, _>>()?;
+    if !roles.iter().any(|r| normalize_user_role(r) == "admin") {
+        return Err("ไฟล์นี้ไม่มีบัญชีผู้ดูแลระบบ ถ้าใช้จะเข้าระบบไม่ได้".into());
+    }
+    src.execute_batch("PRAGMA foreign_keys=ON")?;
+    crate::schema::init(&src).map_err(|e| format!("ปรับไฟล์เป็นรุ่นปัจจุบันไม่ได้: {}", e))?;
+    Ok(src)
+}
+
+/// ตัวเลขสรุปให้ผู้ใช้เทียบก่อนยืนยันว่าไฟล์ใดใหม่กว่า
+fn db_summary(conn: &Connection) -> R<Value> {
+    let n = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0));
+    let last: Option<String> = conn.query_row(
+        "SELECT MAX(t) FROM (SELECT MAX(timestamp) t FROM audit_log
+         UNION ALL SELECT MAX(timestamp) FROM logs WHERE action NOT IN ('LOGIN','BACKUP','SYSTEM'))",
+        [],
+        |r| r.get(0),
+    )?;
+    Ok(json!({
+        "projects": n("SELECT count(*) FROM projects")?,
+        "maintenance": n("SELECT count(*) FROM maintenance")?,
+        "statuses": n("SELECT count(*) FROM statuses")?,
+        "licenses": n("SELECT count(*) FROM project_licenses")?,
+        "incidents": n("SELECT count(*) FROM project_incidents")?,
+        "files": n("SELECT count(*) FROM project_file_meta")?,
+        "users": n("SELECT count(*) FROM users")?,
+        "lastChange": last.unwrap_or_default(),
+    }))
+}
+
+struct Incoming {
+    db: PathBuf,
+    uploads: Option<PathBuf>,
+    summary: Value,
+    _extracted: Option<TempDir>,
+}
+
+/// Unpacks (zip) or takes (.sqlite/.db) an uploaded backup and validates its database.
+fn open_incoming(backup_path: &Path) -> R<Incoming> {
+    let ext = backup_path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+    let (db, uploads, extracted) = match ext.as_str() {
+        "zip" => {
+            let tmp = extract_zip_to_temp(backup_path).map_err(|e| format!("เปิดไฟล์ zip ไม่ได้: {}", e))?;
+            let (db, uploads) = locate_backup_payload(&tmp.0)?;
+            (db, uploads, Some(tmp))
+        }
+        "sqlite" | "db" => (backup_path.to_path_buf(), None, None),
+        _ => return Err("รองรับเฉพาะไฟล์ .zip, .sqlite หรือ .db".into()),
+    };
+    let conn = check_incoming_db(&db)?;
+    let summary = db_summary(&conn)?;
+    Ok(Incoming { db, uploads, summary, _extracted: extracted })
+}
+
+/// เทียบไฟล์กับข้อมูลปัจจุบันโดยไม่เขียนอะไร
+fn inspect_backup_file(app: &App, backup_path: &Path) -> R<Value> {
+    let inc = open_incoming(backup_path)?;
+    let current = db_summary(&*app.pool.get()?)?;
+    Ok(json!({"status":"success","file":inc.summary,"current":current,"hasUploads":inc.uploads.is_some()}))
+}
+
 /// Copies `src_db` over the live database via the SQLite online backup API.
 fn restore_db_into_live(live: &mut Connection, src_db: &Path) -> R<()> {
     let src = Connection::open_with_flags(src_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
@@ -439,33 +531,15 @@ fn restore_db_into_live(live: &mut Connection, src_db: &Path) -> R<()> {
 /// Go: applyBackupFile
 pub fn apply_backup_file(app: &Arc<App>, backup_path: &Path, user_name: &str) -> R<Value> {
     let _g = RESTORE_MU.lock().unwrap_or_else(|p| p.into_inner());
-    let ext = backup_path.extension().map(|e| format!(".{}", e.to_string_lossy().to_lowercase())).unwrap_or_default();
-    let extracted;
-    let extract_dir: PathBuf = if ext == ".zip" {
-        extracted = extract_zip_to_temp(backup_path)?;
-        extracted.0.clone()
-    } else if ext == ".sqlite" || ext == ".db" {
-        backup_path.parent().unwrap_or(Path::new(".")).to_path_buf()
-    } else {
-        return Err("รองรับเฉพาะไฟล์ .zip หรือ .sqlite".into());
-    };
-    let (db_src, uploads_src) = locate_backup_payload(&extract_dir)?;
+    // validate and upgrade the copy before anything is touched
+    let inc = open_incoming(backup_path)?;
+    let (db_src, uploads_src) = (&inc.db, &inc.uploads);
 
-    // validate before anything is touched
-    {
-        let src = Connection::open_with_flags(&db_src, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
-            .map_err(|e| format!("เปิดไฟล์ฐานข้อมูลสำรองไม่ได้: {}", e))?;
-        let chk: String = src.query_row("PRAGMA quick_check(1)", [], |r| r.get(0)).map_err(|e| format!("ไฟล์ฐานข้อมูลสำรองไม่ถูกต้อง: {}", e))?;
-        if chk != "ok" {
-            return Err(format!("ไฟล์ฐานข้อมูลสำรองเสียหาย: {}", chk).into());
-        }
-    }
-
-    run_backup(app, "full", "").map_err(|e| format!("สำรองข้อมูลปัจจุบันก่อนกู้คืนไม่สำเร็จ: {}", e))?;
+    let previous = run_backup(app, "full", "").map_err(|e| format!("สำรองข้อมูลปัจจุบันก่อนกู้คืนไม่สำเร็จ: {}", e))?;
 
     let mut conn = app.pool.get()?;
-    restore_db_into_live(&mut conn, &db_src)?;
-    if let Some(up) = &uploads_src {
+    restore_db_into_live(&mut conn, db_src)?;
+    if let Some(up) = uploads_src {
         let root = app.upload_root.read().map(|r| r.clone()).unwrap_or_default();
         if root.as_os_str().is_empty() {
             return Err("clear uploads: upload root not set".into());
@@ -483,7 +557,7 @@ pub fn apply_backup_file(app: &Arc<App>, backup_path: &Path, user_name: &str) ->
     }
     auth::log_action(&conn, "BACKUP", "กู้คืนข้อมูลจาก backup", user_name);
     let msg = if uploads_src.is_some() { "กู้คืนข้อมูลสำเร็จ (data.sqlite + uploads)" } else { "กู้คืนข้อมูลสำเร็จ (data.sqlite)" };
-    Ok(json!({"status":"success","message":msg,"reload":true}))
+    Ok(json!({"status":"success","message":msg,"reload":true,"previousBackup":previous["file"]}))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -642,9 +716,38 @@ fn open_backup_folder(ctx: &Ctx, conn: &Connection, user_name: &str, folder_path
     Ok(json!({"status":"success","path":folder.to_string_lossy()}))
 }
 
+/// ไฟล์สำรองที่เก็บไว้บนเซิร์ฟเวอร์ ใหม่ -> เก่า (ดาวน์โหลดผ่าน /backup/download)
+fn list_backups(ctx: &Ctx, conn: &Connection, user_name: &str, folder: &str) -> Res {
+    if let Err(d) = auth::require_admin_user(ctx, conn, user_name)? {
+        return Ok(d);
+    }
+    let folder = match resolve_folder(folder, &ctx.app.cfg.root) {
+        Ok(f) => f,
+        Err(m) => return Ok(denied(&m)),
+    };
+    let mut files: Vec<(std::time::SystemTime, String, u64)> = vec![];
+    for e in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if !name.starts_with("pea-nexus-") || !name.to_lowercase().ends_with(".zip") {
+            continue;
+        }
+        if let Ok(m) = e.metadata() {
+            if m.is_file() {
+                files.push((m.modified().unwrap_or(std::time::UNIX_EPOCH), name, m.len()));
+            }
+        }
+    }
+    files.sort_by(|a, b| b.cmp(a));
+    let items: Vec<Value> = files
+        .into_iter()
+        .map(|(t, name, size)| json!({"file": name, "size": size, "modified": chrono::DateTime::<chrono::Local>::from(t).to_rfc3339()}))
+        .collect();
+    Ok(json!({"status":"success","folder":folder.to_string_lossy(),"items":items}))
+}
+
 pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
     match method {
-        "createDatabaseBackup" | "openBackupFolder" | "getAutoBackupSettings" | "updateAutoBackupSettings" => {}
+        "createDatabaseBackup" | "listBackups" | "openBackupFolder" | "getAutoBackupSettings" | "updateAutoBackupSettings" => {}
         _ => return None,
     }
     let run = || -> Res {
@@ -661,8 +764,11 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
                 let mode = opts.get("mode").and_then(|v| v.as_str()).map(|s| s.to_string()).unwrap_or_else(|| "data".into());
                 let dest = opts.get("destDir").and_then(|v| v.as_str()).unwrap_or("").to_string();
                 drop(conn);
-                run_backup(&ctx.app, &mode, &dest)
+                let res = run_backup(&ctx.app, &mode, &dest)?;
+                auth::log_action(&*ctx.db()?, "BACKUP", &to_string(&res["message"]), &arg_str(args, 0));
+                Ok(res)
             }
+            "listBackups" => list_backups(ctx, &conn, &arg_str(args, 0), &arg_str(args, 1)),
             "openBackupFolder" => open_backup_folder(ctx, &conn, &arg_str(args, 0), &arg_str(args, 1)),
             "getAutoBackupSettings" => get_auto_backup_settings(ctx, &conn, &arg_str(args, 0)),
             _ => update_auto_backup_settings(ctx, &conn, &arg_map(args, 0), &arg_str(args, 1)),
@@ -677,6 +783,15 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
 
 /// Go: handleBackupRestore (POST /backup/restore, multipart: file, userName)
 pub async fn restore(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
+    receive_backup(app, headers, q, mp, apply_backup_file).await
+}
+
+/// POST /backup/inspect (same form as restore): validates the file and compares it with live data; writes nothing.
+pub async fn inspect(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
+    receive_backup(app, headers, q, mp, |app, path, _| inspect_backup_file(app, path)).await
+}
+
+async fn receive_backup(app: Arc<App>, headers: HeaderMap, q: HashMap<String, String>, mp: Multipart, action: fn(&Arc<App>, &Path, &str) -> R<Value>) -> Response {
     let parent = app.cfg.db_path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| app.cfg.data_dir.clone());
     let Ok(tmp) = TempDir::create_in(&parent, "pea-restore-") else {
         return json_response(500, json!({"status":"error","message":"สร้างโฟลเดอร์ชั่วคราวไม่สำเร็จ"}));
@@ -706,7 +821,7 @@ pub async fn restore(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): 
         if let Err(e) = std::fs::rename(&f.path, &upload_path) {
             return (500, json!({"status":"error","message":e.to_string()}));
         }
-        match apply_backup_file(&ctx.app, &upload_path, &user_name) {
+        match action(&ctx.app, &upload_path, &user_name) {
             Ok(v) => (200, v),
             Err(e) => (500, json!({"status":"error","message":e.0})),
         }
@@ -844,11 +959,8 @@ mod tests {
 
     fn make_data(app: &App) {
         let c = app.pool.get().unwrap();
-        c.execute_batch(
-            "CREATE TABLE IF NOT EXISTS t(v TEXT); DELETE FROM t; INSERT INTO t VALUES('original');
-             CREATE TABLE IF NOT EXISTS logs(id INTEGER PRIMARY KEY AUTOINCREMENT, timestamp TEXT, user_name TEXT, action TEXT, detail TEXT);",
-        )
-        .unwrap();
+        crate::schema::init(&c).unwrap();
+        c.execute_batch("CREATE TABLE IF NOT EXISTS t(v TEXT); DELETE FROM t; INSERT INTO t VALUES('original');").unwrap();
         let up = app.upload_root.read().unwrap().clone();
         std::fs::create_dir_all(up.join("D/P")).unwrap();
         std::fs::write(up.join("D/P/file.txt"), b"original-file").unwrap();
@@ -965,7 +1077,6 @@ mod tests {
         make_data(&app);
         {
             let c = app.pool.get().unwrap();
-            c.execute_batch("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);").unwrap();
             write_setting(&c, SETTING_AUTO_BACKUP_ENABLED, "true").unwrap();
         }
         run_auto_backup_if_due(&app);

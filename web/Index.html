@@ -45,8 +45,8 @@
         <button onclick="window.showSystemStatusModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5"><i class="fa-solid fa-server w-5 text-center"></i> สถานะระบบ</button>
         <button id="btnAdminNotify" onclick="window.showNotificationSettingsModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5 hidden"><i class="fa-solid fa-bell w-5 text-center"></i> ตั้งค่าแจ้งเตือน</button>
         <button id="btnAdminBackup" onclick="window.showBackupModal()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5 hidden"><i class="fa-solid fa-database w-5 text-center"></i> สำรองฐานข้อมูล</button>
-        <button id="btnAdminRestore" onclick="window.promptRestoreBackup()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5 hidden"><i class="fa-solid fa-rotate-left w-5 text-center"></i> กู้คืนข้อมูล</button>
-        <input type="file" id="backupRestoreInput" accept=".zip,.sqlite,.db,.json" class="hidden" onchange="window.handleRestoreBackupFile(event)">
+        <button id="btnAdminRestore" onclick="window.promptRestoreBackup()" class="sidebar-item w-full flex items-center gap-3 px-4 py-2.5 rounded-xl text-left text-sm text-gold-400 hover:bg-white/5 hidden"><i class="fa-solid fa-upload w-5 text-center"></i> อัปโหลดฐานข้อมูล</button>
+        <input type="file" id="backupRestoreInput" accept=".zip,.sqlite,.db" class="hidden" onchange="window.handleRestoreBackupFile(event)">
       </div>
     </nav>
     
@@ -1175,8 +1175,8 @@
         <h2 class="text-xl font-bold text-royal-900 dark:text-white flex items-center gap-2"><i class="fa-solid fa-database text-gold-500"></i> สำรองฐานข้อมูล</h2>
         <button type="button" onclick="window.closeModal('backupModal')" class="text-slate-400 hover:text-rose-500 text-2xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">เฉพาะผู้ดูแลระบบ · GAS: ส่งออก JSON ไป Google Drive · Local: ZIP/SQLite</p>
-      <div class="space-y-4">
+      <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">เฉพาะผู้ดูแลระบบ · ได้ไฟล์ ZIP ดาวน์โหลดลงเครื่องนี้ทันที และเก็บสำเนาไว้บนเซิร์ฟเวอร์ด้วย</p>
+      <div class="space-y-4" style="max-height:52vh;overflow-y:auto">
         <div>
           <label class="font-bold block mb-2 text-xs uppercase tracking-wide">ประเภทการสำรอง</label>
           <div class="space-y-2">
@@ -1184,21 +1184,21 @@
               <input type="radio" name="backupMode" value="data" checked class="mt-1 accent-teal-600">
               <span>
                 <span class="font-bold text-sm text-royal-900 dark:text-white block">เฉพาะข้อมูล</span>
-                <span class="text-xs text-slate-500 dark:text-slate-400">GAS: JSON ทุกชีต · Local: data.sqlite</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400">ฐานข้อมูล data.sqlite (ไม่รวมไฟล์แนบ)</span>
               </span>
             </label>
             <label class="flex items-start gap-3 p-3 rounded-xl border-2 border-slate-200 dark:border-slate-600 cursor-pointer hover:border-teal-400">
               <input type="radio" name="backupMode" value="full" class="mt-1 accent-teal-600">
               <span>
                 <span class="font-bold text-sm text-royal-900 dark:text-white block">สำรองเต็ม</span>
-                <span class="text-xs text-slate-500 dark:text-slate-400">GAS: JSON รวม metadata · Local: ทั้งโฟลเดอร์โปรแกรม</span>
+                <span class="text-xs text-slate-500 dark:text-slate-400">ทั้งโฟลเดอร์โปรแกรม รวมไฟล์แนบใน uploads</span>
               </span>
             </label>
           </div>
         </div>
         <div>
-          <label for="backupDestDir" class="font-bold block mb-1.5 text-xs uppercase tracking-wide">โฟลเดอร์ปลายทาง (Drive Folder ID — เว้นว่าง = ค่าเริ่มต้น)</label>
-          <input type="text" id="backupDestDir" placeholder="เว้นว่าง = PEA-NEXUS-Backups ใน Drive" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-teal-500 text-sm font-mono">
+          <label for="backupDestDir" class="font-bold block mb-1.5 text-xs uppercase tracking-wide">โฟลเดอร์เก็บสำเนาบนเซิร์ฟเวอร์ (ต้องอยู่ในโฟลเดอร์โปรแกรม)</label>
+          <input type="text" id="backupDestDir" placeholder="เว้นว่าง = backups" class="w-full p-3 border border-slate-300 dark:border-slate-600 rounded-xl dark:bg-slate-700 dark:text-white outline-none focus:border-teal-500 text-sm font-mono">
         </div>
         <div class="border-t border-slate-100 dark:border-slate-700 pt-4 space-y-3">
           <p class="text-xs font-bold uppercase tracking-wide text-slate-500">สำรองอัตโนมัติ</p>
@@ -1210,10 +1210,15 @@
           <p id="autoBackupLastRun" class="text-[11px] text-slate-500"></p>
           <button type="button" onclick="window.saveAutoBackupSettings()" class="text-xs font-bold text-teal-700 dark:text-teal-300 hover:underline">บันทึกการตั้งค่าสำรองอัตโนมัติ</button>
         </div>
+        <div class="border-t border-slate-100 dark:border-slate-700 pt-4">
+          <p class="text-xs font-bold uppercase tracking-wide text-slate-500 mb-2">ไฟล์สำรองบนเซิร์ฟเวอร์</p>
+          <div id="backupFileList" class="text-sm" style="max-height:11rem;overflow-y:auto"></div>
+        </div>
       </div>
       <div class="flex flex-wrap gap-2 mt-6 pt-4 border-t border-slate-100 dark:border-slate-700">
-        <button type="button" onclick="window.runCreateBackup()" class="flex-1 min-w-[8rem] bg-gradient-to-r from-teal-600 to-teal-500 text-white font-bold py-2.5 px-4 rounded-xl hover:opacity-90 transition"><i class="fa-solid fa-download mr-1"></i> เริ่มสำรอง</button>
+        <button type="button" onclick="window.runCreateBackup()" class="flex-1 min-w-[8rem] bg-gradient-to-r from-teal-600 to-teal-500 text-white font-bold py-2.5 px-4 rounded-xl hover:opacity-90 transition"><i class="fa-solid fa-download mr-1"></i> สำรองและดาวน์โหลด</button>
         <button type="button" onclick="window.openLastBackupFolder()" class="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"><i class="fa-solid fa-folder-open mr-1"></i> เปิดโฟลเดอร์</button>
+        <button type="button" onclick="window.promptRestoreBackup()" class="py-2.5 px-4 rounded-xl border border-slate-300 dark:border-slate-600 text-sm font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700"><i class="fa-solid fa-upload mr-1"></i> อัปโหลดฐานข้อมูล</button>
         <button type="button" onclick="window.closeModal('backupModal')" class="py-2.5 px-4 rounded-xl text-sm text-slate-500 hover:text-rose-500">ยกเลิก</button>
       </div>
     </div>
