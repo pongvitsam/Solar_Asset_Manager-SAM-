@@ -805,6 +805,26 @@ fn file_record_abs_dir(conn: &Connection, root: &Path, rec: &FileRec) -> R<PathB
     file_disk_dir_legacy(root, &rec.project_id, &rec.category, &rec.context_id, &rec.folder_id)
 }
 
+/// ที่อยู่ไฟล์จริงของรายการ `file_id` ในโฟลเดอร์ uploads ที่มากับไฟล์สำรอง (None = ไม่มีตัวไฟล์)
+pub fn incoming_file_path(src: &Connection, src_root: &Path, file_id: &str) -> Option<PathBuf> {
+    let rec = file_record_by_id(src, file_id).ok()??;
+    let p = disk_path_of(&file_record_abs_dir(src, src_root, &rec).ok()?, &rec.storage_name).ok()?;
+    p.is_file().then_some(p)
+}
+
+/// คัดลอกไฟล์จากไฟล์สำรองเข้าโฟลเดอร์ปกติของรายการที่เพิ่งเพิ่ม โดยไม่ทับไฟล์ที่มีอยู่
+pub fn store_incoming_file(conn: &Connection, root: &Path, file_id: &str, from: &Path) -> R<PathBuf> {
+    let rec = file_record_by_id(conn, file_id)?.ok_or("ไม่พบรายการไฟล์")?;
+    let rel = build_file_disk_rel_dir(conn, &rec.project_id, &rec.category, &rec.context_id, &rec.folder_id)?;
+    let dir = abs_dir_from_rel_dir(root, &rel)?;
+    std::fs::create_dir_all(&dir)?;
+    let name = unique_readable_storage_name(&dir, &rec.display_name);
+    let to = dir.join(&name);
+    std::fs::copy(from, &to)?;
+    conn.execute("UPDATE project_file_meta SET storage_name=?,disk_rel_dir=? WHERE id=?", params![name, rel, file_id])?;
+    Ok(to)
+}
+
 fn disk_path_of(dir: &Path, storage_name: &str) -> R<PathBuf> {
     if !safe_storage_name(storage_name) {
         return Err("invalid storage name".into());

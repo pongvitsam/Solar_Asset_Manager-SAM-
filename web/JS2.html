@@ -4653,10 +4653,11 @@ window.handleEditProject = async function(e) {
     };
 
     /** ส่งไฟล์ฐานข้อมูลไป /backup/inspect (ตรวจ ไม่เขียน) หรือ /backup/restore (ใช้จริง) */
-    window.postBackupFile = function(path, file) {
+    window.postBackupFile = function(path, file, extra) {
       var u = window.currentUser || {};
       var fd = new FormData();
       fd.append('userName', u.username || '');
+      Object.keys(extra || {}).forEach(function(k) { fd.append(k, extra[k]); });
       fd.append('file', file);
       return fetch(path, {
         method: 'POST',
@@ -4679,10 +4680,11 @@ window.handleEditProject = async function(e) {
       return '<table class="text-sm" style="width:100%"><thead><tr><th></th><th style="padding:3px 8px;text-align:right">ในระบบ</th><th style="padding:3px 8px;text-align:right">ในไฟล์</th></tr></thead><tbody>' +
         rows.map(function(r) { return row(r[0], c[r[1]], f[r[1]]); }).join('') +
         row('แก้ไขล่าสุด', window.backupDateText(c.lastChange), window.backupDateText(f.lastChange)) + '</tbody></table>' +
-        (older ? '<p class="text-sm text-rose-500 font-bold mt-3">ไฟล์นี้เก่ากว่าข้อมูลในระบบ ข้อมูลที่บันทึกหลังจากนั้นจะหายไป</p>' : '') +
-        '<p class="text-xs text-slate-500 mt-3">ข้อมูลในระบบจะถูกแทนที่ด้วยไฟล์นี้ทั้งหมด รวมบัญชีผู้ใช้และรหัสผ่าน (ไม่ใช่การรวมข้อมูล) อาจต้องเข้าสู่ระบบใหม่<br>' +
-        (res.hasUploads ? 'ไฟล์แนบใน uploads จะถูกแทนที่ด้วย' : 'ไฟล์นี้ไม่มีไฟล์แนบ ไฟล์แนบเดิมบนเซิร์ฟเวอร์คงไว้') +
-        '<br>ระบบจะสำรองข้อมูลปัจจุบันให้ก่อนแทนที่</p>';
+        (older ? '<p class="text-sm text-rose-500 font-bold mt-3">ไฟล์นี้เก่ากว่าข้อมูลในระบบ ถ้าแทนที่ทั้งหมด ข้อมูลที่บันทึกหลังจากนั้นจะหายไป</p>' : '') +
+        '<p class="text-sm mt-3" style="text-align:left"><b>รวมข้อมูล</b> เพิ่มรายการที่ยังไม่มี และให้เลือกทีละรายการเมื่อข้อมูลต่างกัน ไม่ลบข้อมูลเดิม</p>' +
+        '<p class="text-sm mt-2" style="text-align:left"><b>แทนที่ทั้งหมด</b> ใช้ข้อมูลจากไฟล์อย่างเดียว รวมบัญชีผู้ใช้และรหัสผ่าน ' +
+        (res.hasUploads ? 'และไฟล์แนบ' : '(ไฟล์แนบเดิมบนเซิร์ฟเวอร์คงไว้)') + '</p>' +
+        '<p class="text-xs text-slate-500 mt-2">ระบบจะสำรองข้อมูลปัจจุบันให้ก่อนทั้งสองแบบ</p>';
     };
 
     window.handleRestoreBackupFile = function(e) {
@@ -4702,28 +4704,149 @@ window.handleEditProject = async function(e) {
       window.postBackupFile('/backup/inspect', file).then(function(info) {
         Swal.close();
         return Swal.fire({
-          title: 'อัปเดตข้อมูลจากไฟล์นี้?',
+          title: 'นำเข้าข้อมูลจากไฟล์นี้',
           html: '<p class="text-sm mb-3 break-all"><b>' + window.esc(file.name) + '</b></p>' + window.backupCompareHtml(info),
-          icon: 'warning',
+          showDenyButton: true,
           showCancelButton: true,
-          confirmButtonColor: '#c9a227',
-          confirmButtonText: 'แทนที่ข้อมูล',
+          confirmButtonColor: '#0d9488',
+          denyButtonColor: '#be123c',
+          confirmButtonText: 'รวมข้อมูล',
+          denyButtonText: 'แทนที่ทั้งหมด',
           cancelButtonText: 'ยกเลิก'
         }).then(function(r) {
-          if (!r.isConfirmed) return;
-          window.showLoadingOverlay('กำลังสำรองข้อมูลเดิมและอัปเดต...');
-          return window.postBackupFile('/backup/restore', file).then(function(res) {
-            Swal.close();
-            return Swal.fire({
-              title: 'อัปเดตฐานข้อมูลสำเร็จ',
-              html: '<p class="text-sm">' + window.esc(res.message || '') + '</p>' +
-                '<p class="text-xs text-slate-500 mt-2 break-all">ข้อมูลเดิมเก็บไว้ที่ backups: ' + window.esc(res.previousBackup || '') + '</p>',
-              icon: 'success',
-              confirmButtonText: 'โหลดข้อมูลใหม่'
-            }).then(function() { window.location.reload(); });
-          });
+          if (r.isConfirmed) return window.openBackupMerge(file);
+          if (r.isDenied) return window.replaceWithBackup(file);
         });
       }).catch(failed);
+    };
+
+    window.backupImportDone = function(title, res) {
+      Swal.close();
+      return Swal.fire({
+        title: title,
+        html: '<p class="text-sm">' + window.esc(res.message || '') + '</p>' +
+          '<p class="text-xs text-slate-500 mt-2 break-all">ข้อมูลเดิมเก็บไว้ที่ backups: ' + window.esc(res.previousBackup || '') + '</p>',
+        icon: 'success',
+        confirmButtonText: 'โหลดข้อมูลใหม่'
+      }).then(function() { window.location.reload(); });
+    };
+
+    window.replaceWithBackup = function(file) {
+      return Swal.fire({
+        title: 'แทนที่ข้อมูลทั้งหมด?',
+        text: 'ข้อมูลที่มีเฉพาะในระบบนี้จะหายไป และต้องเข้าสู่ระบบด้วยบัญชีในไฟล์',
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#be123c',
+        confirmButtonText: 'แทนที่ทั้งหมด',
+        cancelButtonText: 'ยกเลิก'
+      }).then(function(r) {
+        if (!r.isConfirmed) return;
+        window.showLoadingOverlay('กำลังสำรองข้อมูลเดิมและแทนที่...');
+        return window.postBackupFile('/backup/restore', file).then(function(res) {
+          return window.backupImportDone('แทนที่ฐานข้อมูลสำเร็จ', res);
+        });
+      });
+    };
+
+    // ---- รวมข้อมูล: เลือกทีละรายการเมื่อระบบกับไฟล์ไม่ตรงกัน ----
+    window._backupMerge = null; // { file, plan, choices: { คีย์: 'here' | 'file' } }
+
+    window.openBackupMerge = function(file) {
+      window.showLoadingOverlay('กำลังเทียบข้อมูล...');
+      return window.postBackupFile('/backup/merge-plan', file).then(function(plan) {
+        Swal.close();
+        window._backupMerge = { file: file, plan: plan, choices: {} };
+        window.renderBackupMerge();
+        window.closeModal('backupModal');
+        window.showModal('backupMergeModal');
+      });
+    };
+
+    window.renderBackupMerge = function() {
+      var plan = window._backupMerge.plan, t = plan.totals, esc = window.esc;
+      var btn = function(group, side, label) {
+        return '<button type="button" onclick="window.pickBackupMergeAll(' + group + ',\'' + side + '\')" class="py-2 px-3 rounded-xl border border-slate-300 dark:border-slate-600 text-xs font-bold hover:bg-slate-50 dark:hover:bg-slate-700">' + label + '</button>';
+      };
+      var buttons = function(g) { return '<div class="flex flex-wrap gap-2 mb-3">' + btn(g, 'here', 'ใช้ของระบบนี้ทั้งหมด') + btn(g, 'file', 'ใช้จากไฟล์ทั้งหมด') + btn(g, 'newer', 'ใช้อันที่แก้ล่าสุด') + '</div>'; };
+      var h = '<p class="mb-3"><b>เพิ่มใหม่ ' + t['new'] + '</b> · <b class="text-rose-500">ต่างกัน ต้องเลือก ' + t.conflicts + '</b> · ตรงกันแล้ว ' + t.same + ' · มีเฉพาะในระบบนี้ (คงไว้) ' + t.hereOnly + '</p>' +
+        '<p class="text-xs text-slate-500 mb-3">ยังไม่มีอะไรถูกบันทึกจนกว่าจะกดบันทึก · ไม่นำเข้าบัญชีผู้ใช้และตั้งค่าระบบ · รายการย่อยที่เคยลบในระบบนี้แต่ยังมีในไฟล์จะถูกเพิ่มกลับมา</p>' +
+        plan.notices.map(function(n) { return '<p class="text-xs text-rose-500 mb-2">' + esc(n) + '</p>'; }).join('');
+      if (t.conflicts > 1) h += '<p class="font-bold mb-2">เลือกทุกหมวดพร้อมกัน</p>' + buttons(-1);
+      var td = ' style="padding:4px 8px;vertical-align:top;overflow-wrap:anywhere;width:';
+      plan.groups.forEach(function(g, gi) {
+        if (!g.newCount && !g.conflicts.length) return;
+        h += '<div class="border-t border-slate-100 dark:border-slate-700 pt-4 mt-3"><p class="font-bold text-base mb-2">' + esc(g.label) + '</p>';
+        if (g.newCount) {
+          h += '<details class="mb-3"><summary class="cursor-pointer">จะเพิ่มใหม่ ' + g.newCount + ' รายการ</summary><ul class="text-xs mt-2" style="padding-left:1rem">' +
+            g['new'].map(function(x) { return '<li>' + esc(x) + '</li>'; }).join('') +
+            (g.newCount > g['new'].length ? '<li>และอีก ' + (g.newCount - g['new'].length) + ' รายการ</li>' : '') + '</ul></details>';
+        }
+        if (g.conflicts.length > 1) h += buttons(gi);
+        g.conflicts.forEach(function(c) {
+          var opt = function(side, label, at, by) {
+            return '<td' + td + '37%"><label class="flex items-start gap-2 cursor-pointer font-bold"><input type="radio" class="mt-1 accent-teal-600" name="bm_' + c.key + '" value="' + side + '" onchange="window.pickBackupMerge(\'' + c.key + '\',\'' + side + '\')"><span>' + label +
+              (at ? '<span class="block text-xs text-slate-500">แก้ล่าสุด ' + esc(window.backupDateText(at)) + (by ? ' โดย ' + esc(by) : '') + '</span>' : '') + '</span></label></td>';
+          };
+          h += '<div class="p-3 rounded-xl border border-slate-300 dark:border-slate-600 mb-3" id="bmc_' + c.key + '"><p class="font-bold mb-2">' + esc(c.title) + '</p>' +
+            '<table style="width:100%;table-layout:fixed"><tbody><tr><td' + td + '26%"></td>' + opt('here', 'ใช้ของระบบนี้', c.hereAt, c.hereBy) + opt('file', 'ใช้จากไฟล์', c.fileAt, c.fileBy) + '</tr>' +
+            c.fields.map(function(f) {
+              return '<tr><td class="text-xs text-slate-500"' + td + '26%">' + esc(f[0]) + '</td><td' + td + '37%">' + esc(f[1]) + '</td><td' + td + '37%">' + esc(f[2]) + '</td></tr>';
+            }).join('') + '</tbody></table></div>';
+        });
+        h += '</div>';
+      });
+      if (!t['new'] && !t.conflicts) h += '<p class="font-bold">ข้อมูลในไฟล์มีครบในระบบนี้และตรงกันแล้ว ไม่มีอะไรต้องนำเข้า</p>';
+      document.getElementById('backupMergeBody').innerHTML = h;
+      window.updateBackupMergeCount();
+    };
+
+    window.updateBackupMergeCount = function() {
+      var m = window._backupMerge, t = m.plan.totals, n = Object.keys(m.choices).length;
+      var ready = n >= t.conflicts && (t['new'] > 0 || t.conflicts > 0);
+      var save = document.getElementById('backupMergeSave');
+      save.disabled = !ready;
+      save.style.opacity = ready ? '' : '0.45';
+      document.getElementById('backupMergeCount').textContent = t.conflicts ? 'เลือกแล้ว ' + n + ' / ' + t.conflicts + ' รายการ' : '';
+    };
+
+    window.pickBackupMerge = function(key, side) {
+      window._backupMerge.choices[key] = side;
+      window.updateBackupMergeCount();
+    };
+
+    /** side: here | file | newer (เลือกให้เฉพาะรายการที่รู้เวลาแก้ไขทั้งสองฝั่ง) — group -1 = ทุกหมวด */
+    window.pickBackupMergeAll = function(group, side) {
+      var m = window._backupMerge, unknown = 0;
+      m.plan.groups.forEach(function(g, gi) {
+        if (group !== -1 && group !== gi) return;
+        g.conflicts.forEach(function(c) {
+          var pick = side;
+          if (side === 'newer') {
+            var a = Date.parse(c.hereAt), b = Date.parse(c.fileAt);
+            if (isNaN(a) || isNaN(b) || a === b) { if (!m.choices[c.key]) unknown++; return; }
+            pick = b > a ? 'file' : 'here';
+          }
+          m.choices[c.key] = pick;
+          var r = document.querySelector('input[name="bm_' + c.key + '"][value="' + pick + '"]');
+          if (r) r.checked = true;
+        });
+      });
+      window.updateBackupMergeCount();
+      if (unknown) Swal.fire('ยังเหลือ ' + unknown + ' รายการ', 'รายการเหล่านี้ไม่มีเวลาแก้ไขให้เทียบ กรุณาเลือกเอง', 'info');
+    };
+
+    window.saveBackupMerge = function() {
+      var m = window._backupMerge;
+      if (!m) return;
+      window.showLoadingOverlay('กำลังสำรองข้อมูลเดิมและรวมข้อมูล...');
+      window.postBackupFile('/backup/merge', m.file, { choices: JSON.stringify(m.choices) }).then(function(res) {
+        window.closeModal('backupMergeModal');
+        return window.backupImportDone('รวมข้อมูลสำเร็จ', res);
+      }).catch(function(err) {
+        Swal.close();
+        Swal.fire('รวมข้อมูลไม่สำเร็จ', window.esc((err && err.message) || 'เชื่อมต่อไม่สำเร็จ'), 'error');
+      });
     };
 
     window.loadAutoBackupSettings = function() {

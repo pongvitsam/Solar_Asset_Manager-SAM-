@@ -611,6 +611,142 @@ fn backup_upload_database_from_another_machine() {
     assert_eq!(ids(), ["OLD"]);
 }
 
+/// สองเครื่องเริ่มจากข้อมูลชุดเดียวกัน แล้วต่างคนต่างแก้: รวมกลับโดยเลือกได้ทีละรายการ
+#[test]
+fn backup_merge_lets_user_choose_each_difference() {
+    let here = Server::start();
+    let a = here.admin();
+    let dept = here.new_dept(&a, "แผนกหนึ่ง", "D1");
+    for p in ["P1", "P2", "P3"] {
+        here.new_project(&a, p, &dept);
+    }
+    let backup = |s: &Server, u: &User, mode: &str| {
+        let b = s.ok(u, "createDatabaseBackup", json!(["admin", {"mode": mode}]));
+        s.get(&format!("/backup/download?userName=admin&token={}&file={}", u.token, b["file"].as_str().unwrap())).body
+    };
+    let send = |s: &Server, u: &User, path: &str, choices: &Value, data: &[u8]| {
+        s.upload(u, path, &[("userName", &u.name), ("choices", &choices.to_string())], ("file", "b.zip", data))
+    };
+    let other = Server::start();
+    let base = backup(&here, &a, "full");
+    assert_eq!(send(&other, &other.admin(), "/backup/restore", &json!({}), &base).json()["status"], "success");
+    let o = other.admin();
+
+    // อีกเครื่อง: แก้ P1, เพิ่ม P9 ในแผนกใหม่, บันทึกรอบ 1 ของ P2, สถานะ, ไฟล์แนบ, รหัสผ่านแผนก
+    other.ok(&o, "updateFullProject", json!(["P1", {"Remarks": "จากไฟล์", "userName": "admin"}]));
+    let d2 = other.new_dept(&o, "แผนกของอีกเครื่อง", "X2");
+    other.new_project(&o, "P9", &d2);
+    let maint = |date: &str, note: &str| json!([{"projectId": "P2", "targetProjectIds": ["P2"], "visitNo": "1", "scheduledDate": "2024-01-01", "actualDate": date, "remarks": note, "userName": "admin"}]);
+    other.ok(&o, "updateMaintenanceVisit", maint("2024-01-10", "ของไฟล์"));
+    other.ok(&o, "updateBulkStatus", json!([[{"id": "P1", "period": "2024-1", "status": "ส่งแล้ว", "inspector": "ข"}], "admin"]));
+    let up = other.upload(&o, "/files/upload", &[("userName", "admin"), ("projectId", "P9"), ("category", "project")], ("file", "a.txt", b"attached"));
+    let file_id = up.json()["files"][0]["ID"].as_str().unwrap().to_string();
+
+    // เครื่องนี้: แก้ P1 ต่างออกไป, แผนกใหม่ได้รหัสชนกัน, รอบ 1 ของ P2 คนละวัน, ลบ P3, เพิ่ม P5
+    here.ok(&a, "updateFullProject", json!(["P1", {"Remarks": "ของระบบ", "userName": "admin"}]));
+    let d2_here = here.new_dept(&a, "แผนกของเครื่องนี้", "H2");
+    assert_eq!(d2, d2_here, "ต้องทดสอบกรณีรหัสแผนกชนกัน");
+    here.new_project(&a, "P5", &d2_here);
+    here.ok(&a, "updateMaintenanceVisit", maint("2024-01-20", "ของระบบ"));
+    here.ok(&a, "updateBulkStatus", json!([[{"id": "P1", "period": "2024-1", "status": "รอนำส่ง", "inspector": "ก"}], "admin"]));
+    here.ok(&a, "deleteProject", json!(["P3", "admin"]));
+
+    let file = backup(&other, &o, "full");
+    let plan = send(&here, &a, "/backup/merge-plan", &json!({}), &file).json();
+    assert_eq!(plan["status"], "success", "{plan}");
+    let conflicts = |label: &str| find(&plan["groups"], "label", label).unwrap_or_else(|| panic!("ไม่มีหมวด {label}: {plan}"))["conflicts"].as_array().unwrap().clone();
+    assert_eq!((conflicts("โครงการ").len(), conflicts("บำรุงรักษา").len(), conflicts("สถานะรายงวด").len()), (2, 1, 1), "{plan}");
+    assert_eq!(plan["totals"]["conflicts"], 4, "{plan}");
+    let p1 = conflicts("โครงการ").into_iter().find(|c| c["title"].as_str().unwrap().contains("P1")).unwrap();
+    assert_eq!(p1["fields"], json!([["หมายเหตุ", "ของระบบ", "จากไฟล์"]]));
+    assert!(!p1["hereAt"].as_str().unwrap().is_empty() && !p1["fileAt"].as_str().unwrap().is_empty());
+
+    // เลือกไม่ครบ = ไม่บันทึกอะไร / ผู้แก้ไขทั่วไปใช้ไม่ได้
+    let editor = here.new_user(&a, "editor1", "editor", &dept);
+    assert_eq!(send(&here, &editor, "/backup/merge-plan", &json!({}), &file).status, 403);
+    assert_eq!(send(&here, &editor, "/backup/merge", &json!({}), &file).status, 403);
+    let r = send(&here, &a, "/backup/merge", &json!({}), &file).json();
+    assert!(r["status"] == "error" && r["message"].as_str().unwrap().contains("ยังไม่ได้เลือก"), "{r}");
+    let ids = |all: &Value| {
+        let mut v: Vec<String> = all["projects"].as_array().unwrap().iter().map(|p| p["ID"].as_str().unwrap().to_string()).collect();
+        v.sort();
+        v
+    };
+    assert_eq!(ids(&here.all(&a)), ["P1", "P2", "P5"]);
+
+    // P1 ใช้จากไฟล์, P3 คงลบ, บำรุงรักษาใช้ของระบบ, สถานะใช้จากไฟล์
+    let mut choices = json!({});
+    for c in conflicts("โครงการ") {
+        choices[c["key"].as_str().unwrap()] = json!(if c["key"] == p1["key"] { "file" } else { "here" });
+    }
+    choices[conflicts("บำรุงรักษา")[0]["key"].as_str().unwrap()] = json!("here");
+    choices[conflicts("สถานะรายงวด")[0]["key"].as_str().unwrap()] = json!("file");
+
+    // ข้อมูลเปลี่ยนหลังเปิดหน้าเลือก: คำตอบเก่าต้องใช้ไม่ได้
+    here.ok(&a, "updateFullProject", json!(["P1", {"Remarks": "แก้ระหว่างเลือก", "userName": "admin"}]));
+    assert_eq!(send(&here, &a, "/backup/merge", &choices, &file).json()["status"], "error");
+    here.ok(&a, "updateFullProject", json!(["P1", {"Remarks": "ของระบบ", "userName": "admin"}]));
+
+    let r = send(&here, &a, "/backup/merge", &choices, &file).json();
+    assert_eq!(r["status"], "success", "{r}");
+    assert_eq!((&r["replaced"], &r["kept"]), (&json!(2), &json!(2)), "{r}");
+    let all = here.all(&a);
+    assert_eq!(ids(&all), ["P1", "P2", "P5", "P9"]);
+    assert_eq!(here.row(&a, "projects", "ID", "P1")["Remarks"], "จากไฟล์");
+    let m = all["maintenance"].as_array().unwrap();
+    assert_eq!((m.len(), &m[0]["Remarks"]), (1, &json!("ของระบบ")), "{m:?}");
+    assert!(all.to_string().contains("ส่งแล้ว"));
+
+    // แผนกที่รหัสชนกันต้องไม่ปนกัน
+    let dept_name = |p: &str| {
+        let id = here.row(&a, "projects", "ID", p)["DepartmentID"].as_str().unwrap().to_string();
+        let c = rusqlite::Connection::open(here.dir.join("data.sqlite")).unwrap();
+        c.query_row("SELECT name FROM departments WHERE id=?", [id], |r| r.get::<_, String>(0)).unwrap()
+    };
+    assert_eq!((dept_name("P5").as_str(), dept_name("P9").as_str()), ("แผนกของเครื่องนี้", "แผนกของอีกเครื่อง"));
+    assert_eq!(here.download(&a, &file_id).body, b"attached");
+
+    // รวมไฟล์เดิมซ้ำ: ไม่มีอะไรเพิ่ม เหลือถามเฉพาะที่เลือกคงไว้
+    let again = send(&here, &a, "/backup/merge-plan", &json!({}), &file).json();
+    assert_eq!((&again["totals"]["new"], &again["totals"]["conflicts"]), (&json!(0), &json!(2)), "{again}");
+}
+
+/// ไฟล์จากเวอร์ชันแรกรวมเข้าระบบใหม่ได้ครบทุกตาราง และรหัสผ่านแผนกยังอ่านได้
+#[test]
+fn backup_merge_old_version_file() {
+    let tmp = tempfile::tempdir().unwrap();
+    let p = tmp.path().join("old.db");
+    rusqlite::Connection::open(&p).unwrap().execute_batch(include_str!("fixtures/data_v1.0.0.sql")).unwrap();
+    let db = std::fs::read(&p).unwrap();
+    let s = Server::start();
+    let a = s.admin();
+    let send = |path: &str, choices: &Value| s.upload(&a, path, &[("userName", "admin"), ("choices", &choices.to_string())], ("file", "old.db", &db)).json();
+    let plan = send("/backup/merge-plan", &json!({}));
+    assert_eq!(plan["status"], "success", "{plan}");
+    assert!(plan["notices"].to_string().contains("ไฟล์แนบ"), "{plan}");
+    let mut choices = json!({});
+    for g in plan["groups"].as_array().unwrap() {
+        for c in g["conflicts"].as_array().unwrap() {
+            choices[c["key"].as_str().unwrap()] = json!("file");
+        }
+    }
+    let r = send("/backup/merge", &choices);
+    assert_eq!(r["status"], "success", "{r}");
+    let c = rusqlite::Connection::open(s.dir.join("data.sqlite")).unwrap();
+    for (t, n) in [("projects", 2), ("maintenance", 1), ("statuses", 1), ("maint_workflow", 1), ("maint_workflow_steps", 1), ("project_licenses", 1), ("project_license_history", 1), ("project_incidents", 1), ("dept_vault", 1), ("cycle_overrides", 1), ("cycle_override_history", 1)] {
+        assert_eq!(c.query_row(&format!("SELECT count(*) FROM {t}"), [], |r| r.get::<_, i64>(0)).unwrap(), n, "{t}");
+    }
+    let plain = |conn: &rusqlite::Connection| {
+        let q = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+        let raw = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &q("SELECT password_enc FROM dept_vault")[4..]).unwrap();
+        let k = q("SELECT value FROM settings WHERE key='VAULT_SECRET'").into_bytes();
+        raw.iter().enumerate().map(|(i, b)| b ^ k[i % k.len()]).collect::<Vec<u8>>()
+    };
+    assert_eq!(plain(&c), plain(&rusqlite::Connection::open(&p).unwrap()));
+    let again = send("/backup/merge-plan", &json!({}));
+    assert_eq!((&again["totals"]["new"], &again["totals"]["conflicts"]), (&json!(0), &json!(0)), "{again}");
+}
+
 // ---------------------------------------------------------------- ระบบ
 
 #[test]

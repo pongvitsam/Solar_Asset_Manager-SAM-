@@ -193,7 +193,7 @@ pub async fn middleware(req: axum::extract::Request, next: axum::middleware::Nex
     let path = req.uri().path().to_string();
     let is_post = req.method() == axum::http::Method::POST;
     let mut r = next.run(req).await;
-    if is_post && (path.starts_with("/files/") || path == "/backup/restore") && r.status().is_success() { crate::state::bump_data_version(); }
+    if is_post && (path.starts_with("/files/") || path == "/backup/restore" || path == "/backup/merge") && r.status().is_success() { crate::state::bump_data_version(); }
     let h = r.headers_mut();
     cors(h);
     h.insert("x-content-type-options", "nosniff".parse().unwrap());

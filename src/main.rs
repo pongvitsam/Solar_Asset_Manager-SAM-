@@ -10,6 +10,7 @@ mod files;
 mod importer;
 mod incidents;
 mod license;
+mod merge;
 mod notifications;
 mod perf;
 mod projects;
@@ -167,6 +168,8 @@ pub async fn serve(app: Arc<state::App>, shutdown: impl std::future::Future<Outp
         .route("/files/download", get(files::download))
         .route("/backup/restore", post(backup::restore))
         .route("/backup/inspect", post(backup::inspect))
+        .route("/backup/merge-plan", post(backup::merge_plan))
+        .route("/backup/merge", post(backup::merge))
         .route("/backup/download", get(backup::download))
         .layer(DefaultBodyLimit::max(512 << 20))
         .layer(axum::middleware::from_fn(web::middleware))

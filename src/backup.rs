@@ -783,15 +783,49 @@ pub fn dispatch(ctx: &Ctx, method: &str, args: &[Value]) -> Option<Res> {
 
 /// Go: handleBackupRestore (POST /backup/restore, multipart: file, userName)
 pub async fn restore(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
-    receive_backup(app, headers, q, mp, apply_backup_file).await
+    receive_backup(app, headers, q, mp, |app, path, user, _| apply_backup_file(app, path, user)).await
 }
 
 /// POST /backup/inspect (same form as restore): validates the file and compares it with live data; writes nothing.
 pub async fn inspect(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
-    receive_backup(app, headers, q, mp, |app, path, _| inspect_backup_file(app, path)).await
+    receive_backup(app, headers, q, mp, |app, path, _, _| inspect_backup_file(app, path)).await
 }
 
-async fn receive_backup(app: Arc<App>, headers: HeaderMap, q: HashMap<String, String>, mp: Multipart, action: fn(&Arc<App>, &Path, &str) -> R<Value>) -> Response {
+/// POST /backup/merge-plan: เทียบทีละรายการ ไม่เขียนอะไร
+pub async fn merge_plan(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
+    receive_backup(app, headers, q, mp, |app, path, _, _| {
+        let inc = open_incoming(path)?;
+        crate::merge::plan(&*app.pool.get()?, &Connection::open(&inc.db)?, inc.uploads.as_deref())
+    })
+    .await
+}
+
+/// POST /backup/merge: ฟอร์มเดิม + `choices` (JSON {คีย์: "here"|"file"})
+pub async fn merge(State(app): State<Arc<App>>, headers: HeaderMap, Query(q): Query<HashMap<String, String>>, mp: Multipart) -> Response {
+    receive_backup(app, headers, q, mp, merge_backup_file).await
+}
+
+fn merge_backup_file(app: &Arc<App>, backup_path: &Path, user_name: &str, form: &HashMap<String, String>) -> R<Value> {
+    let _g = RESTORE_MU.lock().unwrap_or_else(|p| p.into_inner());
+    let choices: JMap = serde_json::from_str(form.get("choices").map(|s| s.as_str()).unwrap_or("{}")).map_err(|_| "รายการที่เลือกไม่ถูกต้อง")?;
+    let inc = open_incoming(backup_path)?;
+    let src = Connection::open(&inc.db)?;
+    let uploads = app.upload_root.read().map(|r| r.clone()).unwrap_or_default();
+    // การรวมไม่ลบหรือทับไฟล์แนบ จึงสำรองเฉพาะฐานข้อมูลก็ย้อนกลับได้
+    let previous = run_backup(app, "data", "").map_err(|e| format!("สำรองข้อมูลปัจจุบันก่อนรวมไม่สำเร็จ: {}", e))?;
+    let mut conn = app.pool.get()?;
+    let m = crate::merge::apply(&mut conn, &src, inc.uploads.as_deref(), &uploads, &choices, user_name)?;
+    for (pid, dept) in &m.moved {
+        if let Err(e) = crate::files::on_project_department_changed(&conn, pid, dept, user_name) {
+            log::warn!("relocate project dept {}: {}", pid, e);
+        }
+    }
+    let msg = format!("เพิ่มใหม่ {} รายการ · ใช้จากไฟล์ {} · คงของเดิม {}", m.added, m.replaced, m.kept);
+    auth::log_action(&conn, "BACKUP", &format!("รวมข้อมูลจากไฟล์: {}", msg), user_name);
+    Ok(json!({"status":"success","message":msg,"added":m.added,"replaced":m.replaced,"kept":m.kept,"previousBackup":previous["file"]}))
+}
+
+async fn receive_backup(app: Arc<App>, headers: HeaderMap, q: HashMap<String, String>, mp: Multipart, action: fn(&Arc<App>, &Path, &str, &HashMap<String, String>) -> R<Value>) -> Response {
     let parent = app.cfg.db_path.parent().map(|p| p.to_path_buf()).unwrap_or_else(|| app.cfg.data_dir.clone());
     let Ok(tmp) = TempDir::create_in(&parent, "pea-restore-") else {
         return json_response(500, json!({"status":"error","message":"สร้างโฟลเดอร์ชั่วคราวไม่สำเร็จ"}));
@@ -821,7 +855,7 @@ async fn receive_backup(app: Arc<App>, headers: HeaderMap, q: HashMap<String, St
         if let Err(e) = std::fs::rename(&f.path, &upload_path) {
             return (500, json!({"status":"error","message":e.to_string()}));
         }
-        match action(&ctx.app, &upload_path, &user_name) {
+        match action(&ctx.app, &upload_path, &user_name, &form) {
             Ok(v) => (200, v),
             Err(e) => (500, json!({"status":"error","message":e.0})),
         }
